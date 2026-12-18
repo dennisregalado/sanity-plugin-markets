@@ -1,0 +1,9 @@
+{
+  "name": "markets-sync",
+  "private": true,
+  "type": "module",
+  "main": "index.ts",
+  "dependencies": {
+    "sanity-plugin-markets": "^5.0.0"
+  }
+}

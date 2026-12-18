@@ -1,304 +1,407 @@
-# @sanity/document-internationalization
+# sanity-plugin-markets
 
-All new rewrite exclusively for Sanity Studio v3
+**Translate a Sanity Studio the way Shopify does: one source document, a twin per language that
+follows it, and a language switch in the document header.**
 
-- [@sanity/document-internationalization](#sanitydocument-internationalization)
-  - [What this plugin solves](#what-this-plugin-solves)
-    - [Many projects use both](#many-projects-use-both)
-  - [Upgrade](#upgrade)
-  - [Install](#install)
-  - [Usage](#usage)
-    - [Basic configuration](#basic-configuration)
-    - [Advanced configuration](#advanced-configuration)
-    - [Language field](#language-field)
-    - [Excluding fields](#excluding-fields)
-  - [Querying translations](#querying-translations)
-    - [Querying with GROQ](#querying-with-groq)
-    - [Querying with GraphQL](#querying-with-graphql)
-  - [Note on document quotas](#note-on-document-quotas)
-  - [Documentation](#documentation)
-  - [License](#license)
-  - [Develop \& test](#develop--test)
-    - [Release new version](#release-new-version)
+Editors create and edit content in one language. Every other language gets a **twin**: its own
+document, kept in step by a Sanity Function. Structure, images, references and settings follow the
+source. Text is translated, by an editor or by machine, and never overwritten once a person has
+written it. The Studio shows one language at a time, picked in the document header, like
+Shopify's market switcher.
 
-![v3 Studio with @sanity/document-internationalization v1 Installed](./docs/img/sanity-document-internationalization-v2.png)
+- [Why](#why)
+- [What editors see](#what-editors-see)
+- [Install](#install)
+- [Configure](#configure)
+- [The sync Function](#the-sync-function)
+- [The field policy](#the-field-policy)
+- [Structure](#structure)
+- [Frontends](#frontends)
+- [Migrating from document-internationalization](#migrating-from-document-internationalization)
+- [Custom array inputs](#custom-array-inputs)
+- [API](#api)
+- [Data model](#data-model)
+- [Limits](#limits)
 
-## What this plugin solves
+## Why
 
-There are two popular methods of internationalization in Sanity Studio:
+Document-per-language setups (`@sanity/document-internationalization`) copy a document once, when
+an editor makes a translation, and then nothing keeps the two in step. Add a section in English
+and the French page doesn't have it; swap an image and French keeps the old one. Nobody can tell
+which French fields are behind. Field-level setups (`{en, fr}` objects) keep structure in step but
+double every field in the form and change every query.
 
-- **Document-level translation**
-  - A unique document version for every language
-  - Joined together by references in a `translation.metadata` document
-  - Best for documents that have unique, language-specific fields and no common content across languages
-- **Field-level translation**
-  - A single document with many languages of content
-  - Achieved by mapping over languages on each field
-  - Best for documents that have a mix of language-specific and common fields
+Markets keeps the document per language, which is what frontends read and cache, and makes the
+source the only document anyone structures:
 
-This plugin adds features to the Studio to improve handling **document-level translations**.
+|                                      | Document per language | Field-level          | **Markets**                              |
+| ------------------------------------ | --------------------- | -------------------- | ---------------------------------------- |
+| Structure stays in step              | No                    | Yes                  | **Yes**                                  |
+| Untranslated text falls back         | No                    | Per query            | **Yes, stored in the twin**              |
+| Machine translation that stays fresh | By hand               | By hand              | **Automatic; never replaces a person's** |
+| Knows when a translation is behind   | No                    | No                   | **Yes, per field**                       |
+| Per-language drafts and publishing   | Yes                   | No                   | **Yes**                                  |
+| Studio                               | Every language listed | Every field doubled  | **One language at a time**               |
+| Queries                              | Filter by `language`  | Pick a key per field | **Filter by `language`**                 |
 
-- A Language Selector to create and browse language-specific versions of a Document
-- Hooks and components to use throughout your custom components to handle translations
-- Document Badges to highlight the language version of a document
+## What editors see
 
-For **field-level translations** you should use the [sanity-plugin-internationalized-array](https://github.com/sanity-io/sanity-plugin-internationalized-array).
+- **A language picker in the document header.** It shows each language's document, its publishing
+  state and whether it has something to review. Picking a language opens that language's document
+  in the same pane and switches the whole Studio to it, lists included.
+- **One list per type**, in the picked language. No per-language rows or panes. In other languages
+  the list menu has **Show only to review**.
+- **Field marks**, after Shopify's market overrides. A field that follows the source shows nothing.
+  - grey outline diamond: machine translated; it still follows the source;
+  - green diamond: translated by a person; click it to go back to the source (or a machine
+    translation);
+  - amber diamond: translated, and the source changed since; click it to see the new source text,
+    then **Keep** or replace it.
 
-### Many projects use both
+  Marks roll up to the objects and array items that contain them, and amber documents are badged
+  in lists.
 
-An example of **document-level** translation could be a `lesson` schema, the `title`, `slug` and `content` fields would be unique in every language.
-
-A good use of **field-level** translation could be a `person` schema. It could have the same `name` and `image` in every language, but only the `biography` would need translating.
-
-## Upgrade
-
-[See the upgrade guide](./docs/00-upgrade-from-v1.md) for instructions on how to upgrade from the previous version of Document Internationalization.
+- **A locked structure.** In a twin, arrays can't be added to, removed from or reordered; shared
+  fields (images, numbers, references, settings) are read-only. Text inside them stays editable.
+- **No delete, duplicate or unpublish on twins**: the Function makes and deletes them with their
+  source.
 
 ## Install
 
+```sh
+npm install sanity-plugin-markets
 ```
-npm install --save @sanity/document-internationalization
+
+Needs Sanity Studio 7 and Sanity Functions (Blueprints) for the sync.
+
+## Configure
+
+Put the config in a file with no other imports, so the Function can bundle it:
+
+```ts
+// markets.config.ts
+import {defineMarkets} from 'sanity-plugin-markets/core'
+
+export default defineMarkets({
+  languages: [
+    {id: 'en', title: 'English', icon: '🇺🇸'},
+    {id: 'fr', title: 'French', icon: '🇫🇷'},
+  ],
+  types: ['page', 'article', 'settings'],
+})
 ```
 
-## Usage
+| Option               | Default                                        | What it does                                                                                                                  |
+| -------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `languages`          | (required)                                     | Every language, the source included: `{id, title, icon?}`.                                                                    |
+| `sourceLanguage`     | the first language                             | The language editors create documents in.                                                                                     |
+| `types`              | (required)                                     | Document types that get a twin per language.                                                                                  |
+| `languageField`      | `'language'`                                   | The field that holds a document's language. The plugin adds it (hidden) when a type doesn't have it.                          |
+| `fieldRoles`         | `{}`                                           | Roles the schema can't show, by `'<type>.<field>'` or `'<type>'`: `{'settings.contactEmail': 'shared', note: 'shared'}`.      |
+| `keepReferencesIn`   | `[]`                                           | Object types whose references stay on the source document, for frontends that resolve them per language (a link picker).      |
+| `machineTranslation` | `false`                                        | `{styleGuide?, protectedPhrases?}` turns on machine translation of the text twins follow.                                     |
+| `singletons`         | `[]`                                           | Per-language singletons, `{id, type, title}`: documents `<id>-<language>`, registered as Studio singletons `<id>.<language>`. |
+| `twinId`             | `<id>-<lang>`, or a swapped `-<source>` suffix | The ID of a new twin. Twins are always found by `i18n.source`, never by ID.                                                   |
 
-Add it as a plugin in `sanity.config.ts` (or .js):
-
-### Basic configuration
-
-The only required configuration is:
-
-- The `supportedLanguages` array and
-- The `schemaTypes` array
+Then add the plugin, with the generated [field policy](#the-field-policy):
 
 ```ts
 // sanity.config.ts
+import {markets} from 'sanity-plugin-markets'
 
-import {defineConfig} from 'sanity'
-import {documentInternationalization} from '@sanity/document-internationalization'
+import {POLICY} from './functions/markets-sync/policy'
+import config from './markets.config'
 
-export const defineConfig({
-  // ... all other config
-  plugins: [
-    // ... all other plugins
-    documentInternationalization({
-      // Required configuration
-      supportedLanguages: [
-        {id: 'es', title: 'Spanish'},
-        {id: 'en', title: 'English'}
-      ],
-      schemaTypes: ['lesson'],
-    })
-  ]
+export default defineConfig({
+  // …
+  plugins: [structureTool({structure}), markets({...config, policy: POLICY})],
 })
 ```
 
-### Advanced configuration
+The plugin adds the language field and the hidden `i18n` state field to each synced type, the
+header picker, the field marks and locks, hides delete, duplicate and unpublish on twins, and
+registers the per-language singletons.
 
-The plugin also supports asynchronously retrieving languages from the dataset, modifying the language field, adding a bulk publishing feature and adding additional fields to the metadata document.
+## The sync Function
+
+The Function runs on publish of a source document. For each other language it creates or updates
+the twin, published and draft:
+
+- shared content and structure are copied from the source; references point at the target
+  language's twin once that one is published;
+- text nobody translated follows the source, or a machine translation of it, and is refreshed
+  when the source changes;
+- text a person translated is kept, and flagged when its source changes;
+- local fields (the language, slugs) are each language's own;
+- nothing is written when nothing changed, so reruns are free.
+
+When the source is deleted or unpublished, its twins are deleted. The Function's filter only
+matches the source language, and it only writes twins, so it can't trigger itself.
 
 ```ts
-// sanity.config.ts
+// functions/markets-sync/index.ts
+import {createMarketsHandler} from 'sanity-plugin-markets/function'
 
-import {defineConfig} from 'sanity'
-import {documentInternationalization} from '@sanity/document-internationalization'
+import config from '../../markets.config'
+import {POLICY} from './policy'
 
-export const defineConfig({
-  // ... all other config
-  plugins: [
-    // ... all other plugins
-    documentInternationalization({
-      // Required
-      // Either: an array of supported languages...
-      supportedLanguages: [
-        {id: 'nb', title: 'Norwegian (Bokmål)'},
-        {id: 'nn', title: 'Norwegian (Nynorsk)'},
-        {id: 'en', title: 'English'}
-      ],
-      // ...or a function that takes the client and returns a promise of an array of supported languages
-      // MUST return an "id" and "title" as strings
-      // Note: Async language configuration cannot create templates for new documents
-      // supportedLanguages: (client) => client.fetch(`*[_type == "language"]{id, title}`),
+export const handler = createMarketsHandler({...config, policy: POLICY})
+```
 
-      // Required
-      // Translations UI will only appear on these schema types
-      schemaTypes: ['lesson'],
+```json
+// functions/markets-sync/package.json
+{
+  "name": "markets-sync",
+  "private": true,
+  "type": "module",
+  "main": "index.ts",
+  "dependencies": {"sanity-plugin-markets": "^5.0.0"}
+}
+```
 
-      // Optional
-      // Customizes the name of the language field
-      languageField: `language`, // defauts to "language"
+```ts
+// sanity.blueprint.ts
+import {defineBlueprint, defineDocumentFunction} from '@sanity/blueprints'
+import {marketsFunctionEvent} from 'sanity-plugin-markets/core'
 
-      // Optional
-      // Keep translation.metadata references weak
-      weakReferences: true, // defaults to false
+import config from './markets.config'
 
-      // Optional
-      // Adds UI for publishing all translations at once. Requires access to the Scheduling API
-      // https://www.sanity.io/docs/scheduling-api
-      bulkPublish: true, // defaults to false
-
-      // Optional
-      // Adds additional fields to the metadata document
-      metadataFields: [
-        defineField({ name: 'slug', type: 'slug' }),
-      ],
-
-      // Optional
-      // Define API Version for all queries
-      // https://www.sanity.io/docs/api-versioning
-      apiVersion: '2025-02-19',
-
-      // Optional
-      // Enable "manage translations" button without creating a translated version. Helpful if you have
-      // pre-existing documents that you need to tie together through the metadata document
-      allowCreateMetaDoc: true, // defaults to false
-
-      // Optional
-      // Callback function that runs after a translation document has been created
-      // Note: Defaults to null
-      callback: ({
-        sourceDocument, // The document in the original language
-        newDocument, // The newly created translation of the source document
-        sourceLanguageId, // The id of the original language
-        destinationLanguageId, // The id of the destination language
-        metaDocumentId, // The id of the meta document referencing the document translations
-        client // Sanity client
-      }) {
-        // Your function implementation
-      }
-    })
-  ]
+export default defineBlueprint({
+  resources: [
+    defineDocumentFunction({
+      name: 'markets-sync',
+      src: './functions/markets-sync',
+      memory: 1,
+      timeout: 120,
+      event: marketsFunctionEvent(config),
+    }),
+  ],
 })
 ```
 
-### Language field
+Deploy with `sanity blueprints deploy`. `sanity functions test markets-sync` runs it locally as a
+dry run: it reads, reports and translates nothing. A Function's filter isn't per dataset, so deploy
+with care while testing on a copy of production.
 
-The schema types that use document internationalization must also have a `string` field type with the same name configured in the `languageField` setting. Unless you want content creators to be able to change the language of a document, you may hide or disable this field since the plugin will handle writing patches to it.
+**Machine translation.** With `machineTranslation` set, the default translator is Sanity Agent
+Actions (`prompt`, JSON output, temperature 0), billed to the project as AI credits. It needs no
+deployed schema and writes nothing itself, so the sync stays the only writer. Pass your own
+`Translator` to use another service:
 
 ```ts
-// ./schema/lesson.ts
-
-// ...all other settings
-defineField({
-  // should match 'languageField' plugin configuration setting, if customized
-  name: 'language',
-  type: 'string',
-  readOnly: true,
-  hidden: true,
+export const handler = createMarketsHandler({
+  ...config,
+  policy: POLICY,
+  translator: async (items, from, to) => myService.translate(items, from.id, to.id),
 })
 ```
 
-### Excluding fields
+A `Translator` gets `{id, text, group?}` items (pieces of one Portable Text block share a `group`)
+and returns `{[id]: translation}`. A missing or failed translation leaves the field on the source
+text, and it is asked for again at the next sync. URL handles and other local fields are never
+translated.
 
-The default behaviour of this plugin when creating a new translation is to duplicate the originating document, which is useful for then translating the fields directly in the new document - perhaps with [Sanity AI Assist](https://github.com/sanity-io/assist). However, sometimes you may want to exclude certain fields from being copied to the new document. You can do this by updating your schema to exclude certain types or fields with `options.documentInternationalization.exclude`:
+## The field policy
+
+Which fields are text, shared or local is read from the schema, so new types and fields need no
+configuration. A Function can't load the Studio schema, so the policy is generated from the schema
+extract and imported by both the Function and the Studio:
 
 ```ts
-defineField({
-  name: 'title',
-  title: 'Title',
-  type: 'string',
-  options: {
-    documentInternationalization: {
-      exclude: true,
-    },
-  },
-}),
+// scripts/markets-policy.ts — run after `sanity schema extract`
+import {writePolicy} from 'sanity-plugin-markets/policy'
+
+import config from '../markets.config'
+
+await writePolicy(config, {schema: 'schema.json', out: 'functions/markets-sync/policy.ts'})
 ```
 
-## Querying translations
+Run it whenever the schema changes, next to TypeGen: `sanity schema extract && node
+scripts/markets-policy.ts`.
 
-### Querying with GROQ
+| Role      | Default for                                                                                        | In a twin                                 |
+| --------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `text`    | strings without an options list, text, Portable Text                                               | editable; follows the source until edited |
+| `shared`  | everything else: images, files, numbers, booleans, option strings, references, strings named `url` | read-only copy of the source              |
+| `local`   | the language field, `i18n`, slugs                                                                  | each language's own; copied once          |
+| container | objects and arrays that hold text                                                                  | arrays keep the source's items and order  |
 
-To query a single document and all its translations, we use the `references()` function in GROQ.
+Override with `fieldRoles` (an email field is a string, but not prose), and pass
+`sharedFieldNames` or `localTypes` to `writePolicy` to change the defaults.
 
-```json5
-// All `lesson` documents of a single language
-*[_type == "lesson" && language == $language]{
-  title,
-  slug,
-  language,
-  // Get the translations metadata
-  // And resolve the `value` reference field in each array item
-  "_translations": *[_type == "translation.metadata" && references(^._id)].translations[].value->{
-    title,
-    slug,
-    language
-  },
+## Structure
+
+`marketList` is a synced type's list in the Studio's language. It is built on
+[`sanity-plugin-pinned-list`](https://github.com/dennisregalado/sanity-plugin-pinned-list), so it
+can pin rows above the documents, per language:
+
+```ts
+import {inMarketLanguage, marketList, marketSingleton} from 'sanity-plugin-markets'
+
+export const structure: StructureResolver = (S) =>
+  S.list()
+    .title('Content')
+    .items([
+      S.listItem().id('settings').title('Settings').child(marketSingleton(S, 'settings')),
+      S.listItem()
+        .id('pages')
+        .title('Pages')
+        .schemaType('page')
+        .child(
+          marketList(S, {
+            id: 'pages',
+            title: 'Pages',
+            schemaType: 'page',
+            pinned: (language) => [/* rows for this language */],
+            filter: 'archived != true',
+          }),
+        ),
+    ])
+```
+
+- `marketList(S, {id, title, schemaType, pinned?, filter?, create?, defaultOrdering?})`: the + button
+  only shows in the source language.
+- `inMarketLanguage((language) => child)`: any child that follows the Studio's language.
+- `marketSingleton(S, id)`: a per-language singleton's editor.
+- `useMarketLanguage()`, `setMarketLanguage(id)`, `marketLanguage$`: the Studio's language, for
+  your own components. It is kept per browser.
+
+## Frontends
+
+Twins are complete documents, so frontends filter by language as they would with any
+document-per-language setup: `*[_type == "page" && language == $language]`. Nothing else changes.
+`sanity-plugin-markets/core` has no imports, so a frontend, a Worker or a Function can use its
+helpers:
+
+```ts
+import {createDocumentPaths, sameGroup, inLanguage} from 'sanity-plugin-markets/core'
+
+// '/about', '/fr/about', '/journal/chair', '/fr/journal/chair'; an empty page slug is '/' or '/fr'.
+export const documentPath = createDocumentPaths({
+  defaultLanguage: 'en',
+  routes: {page: '/', article: '/journal/'},
+})
+
+// A page's other languages, for hreflang and a language switcher.
+const alternates = `*[${sameGroup}]{language, "slug": slug.current}`
+
+// A reference to a source document, swapped for its twin in $language.
+const link = `link{label, "target": reference->${inLanguage()}{_type, "slug": slug.current}}`
+```
+
+## Migrating from document-internationalization
+
+`sanity-plugin-markets/migrate` moves translations made with `@sanity/document-internationalization`
+(or a fork of it, such as this package before version 5) to Markets. Export the dataset first.
+
+```ts
+// scripts/migrate.ts
+import {migrateFromDocumentInternationalization} from 'sanity-plugin-markets/migrate'
+import {getCliClient} from 'sanity/cli'
+
+import {POLICY} from '../functions/markets-sync/policy'
+import config from '../markets.config'
+
+await migrateFromDocumentInternationalization(getCliClient({apiVersion: '2026-06-02'}), {
+  ...config,
+  policy: POLICY,
+  apply: process.argv.includes('--apply'),
+})
+```
+
+```sh
+sanity exec scripts/migrate.ts --with-user-token            # report only
+sanity exec scripts/migrate.ts --with-user-token -- --apply # write
+```
+
+1. Each translation in a `translation.metadata` document becomes a twin of its source: it keeps its
+   ID and gets `i18n.source`. Array keys are matched to the source's where the arrays hold the same
+   item types in the same order, so translated text lands on the right item.
+2. Every published source document is synced, twice: the second pass maps references to twins the
+   first one made. Text that differs from the source is kept, as translated. Missing twins are made.
+3. The `translation.metadata` documents are deleted, unless a sync failed; a rerun finishes.
+
+Content a translation had and its source doesn't (an extra section) follows the source; the
+export keeps it. Then remove `documentInternationalization()` from the Studio, add `markets()`,
+and deploy the Function.
+
+## Custom array inputs
+
+On twins, the plugin passes each array input a schema type with `options.sortable: false` and
+`options.disableActions: ['add', 'addBefore', 'addAfter', 'remove', 'duplicate', 'copy']`, which
+Sanity's own array inputs honour: no drag handles, no item menu actions, no "Add item".
+
+A custom array input (a sortable tree, a grid) may ignore those options and still show its
+controls. The plugin also checks every change such an input makes on a twin before it is applied:
+changes inside text and local fields go through, and anything that would add, remove, move or
+change shared content is dropped, with a notice that the structure follows the source language. So
+item labels stay translatable, and the structure can't drift.
+
+To hide the controls as well, read the options in your input:
+
+```ts
+const options = props.schemaType.options as {sortable?: boolean; disableActions?: string[]}
+const locked = options?.sortable === false
+```
+
+The check itself is exported as `isPatchAllowed` / `arePatchesAllowed` from
+`sanity-plugin-markets/core`.
+
+## API
+
+| Import                           | Exports                                                                                                                                                      |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sanity-plugin-markets`          | `markets`, `marketList`, `inMarketLanguage`, `marketSingleton`, `useMarketLanguage`, `setMarketLanguage`, `marketLanguage$`, `withMarkets`, `defineMarkets`  |
+| `sanity-plugin-markets/core`     | `defineMarkets`, `resolveMarkets`, `marketsFunctionEvent`, `createDocumentPaths`, GROQ helpers, `syncTwin`, `fieldState`, `fieldRole`, `isTwin`, translators |
+| `sanity-plugin-markets/function` | `createMarketsHandler`, `syncAll`, `syncLanguage`, `deleteTwins`, `referenceMap`, `findTwinId`                                                               |
+| `sanity-plugin-markets/policy`   | `writePolicy`, `generatePolicy`, `policyModule`                                                                                                              |
+| `sanity-plugin-markets/migrate`  | `migrateFromDocumentInternationalization`, `findPairs`, `alignKeys`                                                                                          |
+
+Only public Sanity APIs are used, plus `document.unstable_languageFilter` for the header picker
+(the slot document-internationalization uses). The plugin doesn't touch
+`sanity/_dangerously_use_private_internals_that_do_not_follow_semver`.
+
+## Data model
+
+A twin is an ordinary document of the same type, with its language and an `i18n` object:
+
+```ts
+i18n: {
+  _type: 'i18n'
+  // The source document. Weak, so deleting it isn't blocked; the Function deletes the twins.
+  source: {_type: 'reference', _ref: string, _weak: true}
+  // One entry per text field the sync wrote.
+  fields: Array<{
+    _key: string
+    _type: 'i18nField'
+    path: string // 'title', 'sections[_key=="a1"].heading'
+    mode: 'fallback' | 'auto' // the source itself, or a machine translation of it
+    sourceHash: string // hash of the source value this field was written from
+    valueHash: string // hash of the value the sync wrote
+    outdated: boolean // the source changed after a person translated the field
+    sourceText?: string
+  }>
 }
 ```
 
-### Querying with GraphQL
+A field's state is derived from its value, never stored as a flag to forget: if the value still
+hashes to `valueHash`, it follows the source (or is machine translated); otherwise a person
+translated it, and `outdated` means the source has changed since. Array items keep the source's
+`_key`s, which is how a translated heading follows its section through reorders.
 
-Fortunately, the Sanity GraphQL API contains a similar filter for document references.
+## Limits
 
-```graphql
-# In this example we retrieve a lesson by its `slug.current` field value
-query GetLesson($language: String!, $slug: String!) {
-  allLesson(
-    limit: 1
-    where: {language: {eq: $language}, slug: {current: {eq: $slug}}}
-  ) {
-    _id
-    title
-    language
-    slug {
-      current
-    }
-  }
-}
-
-# And then can run this query to find translation metadata documents that use its ID
-query GetTranslations($id: ID!) {
-  allTranslationMetadata(where: {_: {references: $id}}) {
-    translations {
-      _key
-      value {
-        title
-        slug {
-          current
-        }
-      }
-    }
-  }
-}
-```
-
-## Note on document quotas
-
-In previous versions of this plugin, translations were stored as an array of references on the actual documents. This required a base language, lead to messy transaction histories and made deleting documents difficult.
-
-In this version of the plugin, translations of a document are stored as an array of references in a separate document of the type `translation.metadata`, and one is created for every document that has translations. A document with no translations will not have a metadata document.
-
-This means if you have 100 documents and they are all translated into 3 languages, you will have 400 documents. Keep this in mind for extremely high-volume datasets.
-
-## Documentation
-
-For more advanced topics see the documentation. For installation see [Usage](#usage).
-
-- [Upgrade from v1](./docs/00-upgrade-from-v1.md)
-- [Creating translations of singleton documents](./docs/01-singleton-documents.md)
-- [Importing and creating documents](./docs/02-importing-and-creating-documents.md)
-- [Deleting translated documents](./docs/03-deleting-translated-documents.md)
-- [Importing plugin components](./docs/04-importing-plugin-components.md)
-- [Allowing the same slug on different language versions](./docs/05-allowing-the-same-slug-for-translations.md)
-- [Remove default new document template](./docs/06-remove-default-new-document-template.md)
+- One source language. Twins are made from it, not from each other.
+- Sync runs on publish of the source. A twin's preview shows the source's last published
+  structure while the source is being edited.
+- Content Releases: twins of documents in a release (`versions.*`) aren't synced.
+- Machine translations go live with the twin, unreviewed. Edit a field to replace one.
+- The default translator uses Sanity Agent Actions, served only on the experimental `vX` API
+  version, and billed as AI credits. Another service plugs in as a `Translator`.
+- List rows show amber (to review) only; telling translated from untranslated would mean reading
+  every field in the list preview.
+- `document.unstable_languageFilter` is a beta Studio API. It has been stable since Studio v3.
 
 ## License
 
-[MIT](LICENSE) © Sanity.io
-
-## Develop & test
-
-This plugin uses [@sanity/plugin-kit](https://github.com/sanity-io/plugin-kit)
-with default configuration for build & watch scripts.
-
-See [Testing a plugin in Sanity Studio](https://github.com/sanity-io/plugin-kit#testing-a-plugin-in-sanity-studio)
-on how to run this plugin with hot reload in the studio.
-
-### Release new version
-
-Run ["CI & Release" workflow](https://github.com/sanity-io/sanity-plugin-workflow/actions/workflows/main.yml).
-Make sure to select the main branch and check "Release new version".
-
-Semantic release will only release on configured branches, so it is safe to run the release on any branch.
-# sanity-plugin-markets
+MIT © Dennis Regalado
