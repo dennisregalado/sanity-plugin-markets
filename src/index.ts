@@ -1,6 +1,1 @@
-export {DeleteTranslationAction} from './actions/DeleteTranslationAction'
-export {DuplicateWithTranslationsAction} from './actions/DuplicateWithTranslationsAction'
-export {useDocumentInternationalizationContext} from './components/DocumentInternationalizationContext'
-export {DocumentInternationalizationMenu} from './components/DocumentInternationalizationMenu'
-export {markets} from './plugin'
-export * from './types'
+export * from './studio/index'

@@ -1,8 +1,18 @@
 {
   "extends": "./tsconfig.settings",
-  "include": ["./src", "./package.config.ts"],
+  "include": [
+    "./src",
+    "./test",
+    "./examples",
+    "./package.config.ts",
+    "./oxlint.config.ts",
+    "./oxfmt.config.ts",
+    "./vitest.config.ts"
+  ],
   "compilerOptions": {
-    "rootDir": ".",
-    "noEmit": true
+    "paths": {
+      "sanity-plugin-markets": ["./src/index.ts"],
+      "sanity-plugin-markets/*": ["./src/*/index.ts"]
+    }
   }
 }
