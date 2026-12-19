@@ -1,6 +1,6 @@
 {
   "name": "sanity-plugin-markets",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "description": "Translate a Sanity Studio the way Shopify does: one source document, a twin per language kept in step by a Sanity Function, and a language switch in the document header",
   "keywords": [
     "i18n",
@@ -76,8 +76,7 @@
     "@sanity/client": "^8.18.0",
     "@sanity/functions": "^1.13.0",
     "@sanity/image-url": "^2.2.0",
-    "rxjs": "^7.8.2",
-    "sanity-plugin-pinned-list": "^0.1.2"
+    "rxjs": "^7.8.2"
   },
   "devDependencies": {
     "@changesets/cli": "^3.0.3",
@@ -95,6 +94,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sanity": "^7.1.0",
+    "sanity-plugin-pinned-list": "^0.1.2",
     "styled-components": "^6.7.0",
     "typescript": "^6.0.3",
     "vitest": "^5.1.0"
@@ -104,6 +104,7 @@
     "@sanity/ui": "^4",
     "react": "^19.2",
     "sanity": "^7",
+    "sanity-plugin-pinned-list": "^0.1.2",
     "styled-components": "^6"
   },
   "peerDependenciesMeta": {
@@ -117,6 +118,9 @@
       "optional": true
     },
     "sanity": {
+      "optional": true
+    },
+    "sanity-plugin-pinned-list": {
       "optional": true
     },
     "styled-components": {

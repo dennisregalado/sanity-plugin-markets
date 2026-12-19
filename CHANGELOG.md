@@ -1,5 +1,11 @@
 # sanity-plugin-markets
 
+## 5.0.1
+
+### Patch Changes
+
+- `sanity-plugin-pinned-list` is now an optional peer dependency instead of a dependency. As a dependency, its `sanity` peer was installed into the sync Function too, and Sanity refused to deploy it (native modules). Studios that use `marketList` install `sanity-plugin-pinned-list` themselves.
+
 ## 5.0.0
 
 ### Major Changes
