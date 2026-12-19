@@ -5,14 +5,22 @@ import {
   combineLatest,
   distinctUntilChanged,
   from,
+  isObservable,
   map,
+  of,
   switchMap,
   type Observable,
 } from 'rxjs'
-import {pinnedDocumentList, type PinnedDocumentListOptions} from 'sanity-plugin-pinned-list'
-import type {ListItemBuilder, StructureBuilder} from 'sanity/structure'
+import type {SortOrderingItem} from 'sanity'
+import type {
+  ComponentBuilder,
+  DocumentListBuilder,
+  MenuItem,
+  StructureBuilder,
+} from 'sanity/structure'
 
 import {languageTitle, resolveMarkets, singletonDefinitionId} from '../core/config'
+import {API_VERSION} from './api'
 import {marketListFilter} from './filter'
 import {activeMarkets, marketLanguage$} from './language'
 
@@ -27,16 +35,64 @@ const reviewOnly$ = (id: string) => {
   return subject
 }
 
-export type MarketListOptions = Omit<
-  PinnedDocumentListOptions,
-  'filter' | 'params' | 'create' | 'pinned'
-> & {
-  /** Rows pinned above the documents, in the list's language (its landing page, a template…). */
-  pinned?: (language: string) => ListItemBuilder[]
+/** What a market list shows, in one language: hand it to your own pane builder. */
+export type MarketListPane = {
+  id: string
+  /** The list's title, with the language and "To review" when they apply. */
+  title: string
+  schemaType: string
+  /** The language this pane lists. */
+  language: string
+  /** The GROQ filter: the type, the language, your `filter`, and "to review" when it's on. */
+  filter: string
+  /** `$type` and `$language`, for `filter`. */
+  params: {type: string; language: string}
+  /** Whether to offer the + button: only in the source language, and only if `create` is on. */
+  create: boolean
+  defaultOrdering?: SortOrderingItem[]
+}
+
+/** A pane a market list can show: a document list, or your own component. */
+export type MarketListBuilder = DocumentListBuilder | ComponentBuilder
+
+export type MarketListOptions = {
+  /** Pane id, used in the URL. */
+  id: string
+  title: string
+  /** The synced type listed. */
+  schemaType: string
   /** Extra GROQ condition ANDed onto the type and language filter. Params: `$type`, `$language`. */
   filter?: string
   /** Show the + button in the source language. Twins are never created by hand. */
   create?: boolean
+  defaultOrdering?: SortOrderingItem[]
+  /**
+   * Builds the pane, for a list that isn't a plain document list: rows pinned above the
+   * documents, a custom component. Gets the filter, params and title for the current language.
+   * Defaults to `S.documentTypeList`.
+   */
+  list?: (pane: MarketListPane) => MarketListBuilder | Observable<MarketListBuilder>
+}
+
+/** The methods a market list adds to the pane, which both kinds of builder have. */
+type Pane = {
+  canHandleIntent: (
+    checker: (intentName: string, params: Record<string, unknown>) => boolean,
+  ) => Pane
+  menuItems: (items: MenuItem[]) => Pane
+  getMenuItems: () => unknown[] | undefined
+}
+
+/** A plain document list of the pane's documents, like the Studio's own. */
+function documentList(S: StructureBuilder, pane: MarketListPane): DocumentListBuilder {
+  let list = S.documentTypeList(pane.schemaType)
+    .id(pane.id)
+    .title(pane.title)
+    .apiVersion(API_VERSION)
+    .filter(pane.filter)
+    .params(pane.params)
+  if (pane.defaultOrdering) list = list.defaultOrdering(pane.defaultOrdering)
+  return pane.create ? list : list.initialValueTemplates([])
 }
 
 /**
@@ -45,7 +101,7 @@ export type MarketListOptions = Omit<
  * review. Use it as a list item's child.
  */
 export function marketList(S: StructureBuilder, options: MarketListOptions) {
-  const {id, title, schemaType, pinned, filter, create = true, ...rest} = options
+  const {id, title, schemaType, filter, create = true, defaultOrdering, list} = options
   const review$ = reviewOnly$(id)
 
   const reviewMenu = (only: boolean) =>
@@ -56,33 +112,40 @@ export function marketList(S: StructureBuilder, options: MarketListOptions) {
       .action(() => review$.next(!only))
       .serialize()
 
-  const list = ([language, only]: [string, boolean]) => {
+  const pane = ([language, only]: [string, boolean]) => {
     const config = resolveMarkets(activeMarkets())
     const isSource = language === config.sourceLanguage
     const review = !isSource && only
-    return pinnedDocumentList(S, {
-      ...rest,
+    const props: MarketListPane = {
       id,
       title: `${title}${isSource ? '' : ` · ${languageTitle(config, language)}`}${review ? ' · To review' : ''}`,
       schemaType,
+      language,
       filter: marketListFilter({languageField: config.languageField, filter, review}),
-      params: {language},
-      pinned: pinned?.(language) ?? [],
+      params: {type: schemaType, language},
       create: create && isSource,
-    })().pipe(
-      map((pane) =>
-        pane
+      defaultOrdering,
+    }
+    const built = list ? list(props) : documentList(S, props)
+    return (isObservable(built) ? built : of(built)).pipe(
+      map((builder) => {
+        const target = builder as unknown as Pane
+        const menu = (target.getMenuItems() ?? []) as MenuItem[]
+        return target
           .canHandleIntent(
             (intentName, params) =>
               (intentName === 'edit' || intentName === 'create') && params.type === schemaType,
           )
-          .menuItems([...(pane.getMenuItems() ?? []), ...(isSource ? [] : [reviewMenu(only)])]),
-      ),
+          .menuItems([
+            ...menu,
+            ...(isSource ? [] : [reviewMenu(only)]),
+          ]) as unknown as MarketListBuilder
+      }),
     )
   }
 
   return () =>
-    combineLatest([marketLanguage$.pipe(distinctUntilChanged()), review$]).pipe(switchMap(list))
+    combineLatest([marketLanguage$.pipe(distinctUntilChanged()), review$]).pipe(switchMap(pane))
 }
 
 /** A child that follows the Studio's language, e.g. that language's settings document. */

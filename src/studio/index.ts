@@ -12,7 +12,14 @@ export {
 } from '../core/config'
 export {activeMarkets, marketLanguage$, setMarketLanguage, useMarketLanguage} from './language'
 export {marketListFilter, NEEDS_REVIEW} from './filter'
-export {inMarketLanguage, marketList, marketSingleton, type MarketListOptions} from './list'
+export {
+  inMarketLanguage,
+  marketList,
+  marketSingleton,
+  type MarketListBuilder,
+  type MarketListOptions,
+  type MarketListPane,
+} from './list'
 export {lockedArrayType} from './MarketField'
 export {hiddenOnTwins, markets, TWIN_HIDDEN_ACTIONS} from './plugin'
 export {withMarkets} from './schema'

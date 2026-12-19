@@ -1,6 +1,6 @@
 {
   "name": "sanity-plugin-markets",
-  "version": "5.0.1",
+  "version": "6.0.0",
   "description": "Translate a Sanity Studio the way Shopify does: one source document, a twin per language kept in step by a Sanity Function, and a language switch in the document header",
   "keywords": [
     "i18n",
@@ -94,7 +94,6 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sanity": "^7.1.0",
-    "sanity-plugin-pinned-list": "^0.1.2",
     "styled-components": "^6.7.0",
     "typescript": "^6.0.3",
     "vitest": "^5.1.0"
@@ -104,7 +103,6 @@
     "@sanity/ui": "^4",
     "react": "^19.2",
     "sanity": "^7",
-    "sanity-plugin-pinned-list": "^0.1.2",
     "styled-components": "^6"
   },
   "peerDependenciesMeta": {
@@ -120,16 +118,8 @@
     "sanity": {
       "optional": true
     },
-    "sanity-plugin-pinned-list": {
-      "optional": true
-    },
     "styled-components": {
       "optional": true
-    }
-  },
-  "overrides": {
-    "sanity-plugin-pinned-list": {
-      "sanity": "$sanity"
     }
   },
   "browserslist": "extends @sanity/browserslist-config",
