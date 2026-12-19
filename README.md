@@ -69,10 +69,14 @@ source the only document anyone structures:
 ## Install
 
 ```sh
-npm install sanity-plugin-markets
+npm install sanity-plugin-markets sanity-plugin-pinned-list
 ```
 
-Needs Sanity Studio 7 and Sanity Functions (Blueprints) for the sync.
+Needs Sanity Studio 7 and Sanity Functions (Blueprints) for the sync. `sanity-plugin-pinned-list`
+is for the Studio's lists (`marketList`); it's a peer dependency, not a dependency, so the sync
+Function's install stays free of the Studio and its native build tools (Sanity refuses to deploy a
+Function whose `node_modules` holds native modules). The Function only needs
+`sanity-plugin-markets`.
 
 ## Configure
 
