@@ -69,14 +69,14 @@ source the only document anyone structures:
 ## Install
 
 ```sh
-npm install sanity-plugin-markets sanity-plugin-pinned-list
+npm install sanity-plugin-markets
 ```
 
-Needs Sanity Studio 7 and Sanity Functions (Blueprints) for the sync. `sanity-plugin-pinned-list`
-is for the Studio's lists (`marketList`); it's a peer dependency, not a dependency, so the sync
-Function's install stays free of the Studio and its native build tools (Sanity refuses to deploy a
-Function whose `node_modules` holds native modules). The Function only needs
-`sanity-plugin-markets`.
+Needs Sanity Studio 7 and Sanity Functions (Blueprints) for the sync. The Function installs the
+same package; its dependencies are only `@sanity/client`, `@sanity/functions`, `@sanity/image-url`
+and `rxjs`, and the Studio packages are optional peers, so the Function's install stays free of the
+Studio and its native build tools (Sanity refuses to deploy a Function whose `node_modules` holds
+native modules).
 
 ## Configure
 
@@ -235,9 +235,9 @@ Override with `fieldRoles` (an email field is a string, but not prose), and pass
 
 ## Structure
 
-`marketList` is a synced type's list in the Studio's language. It is built on
-[`sanity-plugin-pinned-list`](https://github.com/dennisregalado/sanity-plugin-pinned-list), so it
-can pin rows above the documents, per language:
+`marketList` is a synced type's list in the Studio's language: a plain Sanity document list of
+that language's documents, retitled per language (`Pages · French`), with **Show only to review**
+in its menu outside the source language:
 
 ```ts
 import {inMarketLanguage, marketList, marketSingleton} from 'sanity-plugin-markets'
@@ -256,15 +256,36 @@ export const structure: StructureResolver = (S) =>
             id: 'pages',
             title: 'Pages',
             schemaType: 'page',
-            pinned: (language) => [/* rows for this language */],
             filter: 'archived != true',
           }),
         ),
     ])
 ```
 
-- `marketList(S, {id, title, schemaType, pinned?, filter?, create?, defaultOrdering?})`: the + button
+- `marketList(S, {id, title, schemaType, filter?, create?, defaultOrdering?, list?})`: the + button
   only shows in the source language.
+- `list` builds the pane yourself, for anything other than a plain document list. It gets the
+  current language's `MarketListPane` (`id`, `title`, `schemaType`, `language`, `filter`, `params`,
+  `create`, `defaultOrdering`) and returns a builder or an Observable of one; `marketList` still
+  adds the language switching, the review menu and intent handling. For example, rows pinned above
+  the documents with [`sanity-plugin-pinned-list`](https://github.com/dennisregalado/sanity-plugin-pinned-list),
+  installed in your Studio:
+
+  ```ts
+  import {pinnedDocumentList} from 'sanity-plugin-pinned-list'
+
+  marketList(S, {
+    id: 'pages',
+    title: 'Pages',
+    schemaType: 'page',
+    list: (pane) =>
+      pinnedDocumentList(S, {
+        ...pane,
+        pinned: [S.listItem().id(`landing-${pane.language}`).title('Landing page') /* … */],
+      })(),
+  })
+  ```
+
 - `inMarketLanguage((language) => child)`: any child that follows the Studio's language.
 - `marketSingleton(S, id)`: a per-language singleton's editor.
 - `useMarketLanguage()`, `setMarketLanguage(id)`, `marketLanguage$`: the Studio's language, for

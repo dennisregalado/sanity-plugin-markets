@@ -1,5 +1,11 @@
 # sanity-plugin-markets
 
+## 6.0.0
+
+### Major Changes
+
+- `marketList` is now a plain Sanity document list (`S.documentTypeList`), and the package no longer uses `sanity-plugin-pinned-list` at all. The `pinned` option is gone: pass `list` to build the pane yourself (it gets the language's filter, params and title), for example with `sanity-plugin-pinned-list` installed in your Studio. `MarketListPane` and `MarketListBuilder` are exported for it.
+
 ## 5.0.1
 
 ### Patch Changes

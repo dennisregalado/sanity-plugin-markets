@@ -25,14 +25,8 @@ export const structure: StructureResolver = (S) =>
             id: 'pages',
             title: 'Pages',
             schemaType: 'page',
-            // Pinned rows are built per language: here, that language's settings.
-            pinned: (language) => [
-              S.listItem()
-                .id(`settings-${language}`)
-                .title('Settings')
-                .schemaType('settings')
-                .child(S.document().schemaType('settings').documentId(`settings-${language}`)),
-            ],
+            filter: 'archived != true',
+            defaultOrdering: [{field: 'title', direction: 'asc'}],
           }),
         ),
       S.listItem()
