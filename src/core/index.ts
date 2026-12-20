@@ -22,7 +22,13 @@ export {
 } from './config'
 export {marketsFunctionEvent} from './event'
 export {arePatchesAllowed, isPatchAllowed, structureOf, type GuardPatch} from './guard'
-export {createDocumentPaths, type DocumentPath, type DocumentPathsOptions} from './paths'
+export {
+  createDocumentPaths,
+  marketsLocalization,
+  type DocumentPath,
+  type DocumentPathsOptions,
+  type MarketsLocalization,
+} from './paths'
 export {
   fieldRole,
   nodeAt,
