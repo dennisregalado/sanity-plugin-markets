@@ -336,10 +336,11 @@ createPreviewBar({/* … */, localization})
   listings show `acme.com › fr › about`, handles are unique per language, and each language falls
   back to its own settings document.
 - [`sanity-plugin-link-picker`](https://github.com/dennisregalado/sanity-plugin-link-picker):
-  the picker lists source documents, and a link shown in a twin shows its target's title and
-  `/fr` path in that language.
+  the picker lists source documents; in a twin, a link's card and label show the target (and its
+  section) in that language, and a pasted `/fr/…` URL links to the source document.
 - [`sanity-plugin-visual-editor`](https://github.com/dennisregalado/sanity-plugin-visual-editor):
-  a language switcher in the preview bar opens the same page in another language.
+  a language menu in the preview bar opens the same page in another language, at its translation's
+  own URL.
 
 ## Migrating from document-internationalization
 
