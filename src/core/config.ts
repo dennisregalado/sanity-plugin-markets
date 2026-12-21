@@ -14,6 +14,11 @@ export type MarketLanguage = {
   title: string
   /** A flag or other short mark shown beside the name, e.g. `🇺🇸`. */
   icon?: string
+  /**
+   * The country this language is sold in, as an ISO 3166 code (`FR`), for the market pickers.
+   * Defaults to the country of a flag `icon` (`🇫🇷` → `FR`).
+   */
+  country?: string
 }
 
 /** How a field follows the source language in a twin. */

@@ -1,19 +1,10 @@
-import {ChevronDownIcon} from '@sanity/icons/ChevronDown'
-import {EarthGlobeIcon} from '@sanity/icons/EarthGlobe'
-import {Box, Button, Flex, Label, Spinner, Text} from '@sanity/ui'
-import {Menu, MenuButton, MenuItem} from '@sanity/ui/menu'
-import {useEffect, useState, type ComponentProps, type ComponentType} from 'react'
-import {
-  DefaultPreview,
-  useDocumentPreviewStore,
-  useDocumentStore,
-  useSchema,
-  type DocumentLanguageFilterComponent,
-} from 'sanity'
+import {useEffect, useState} from 'react'
+import {useDocumentStore, type DocumentLanguageFilterComponent} from 'sanity'
 import {usePaneRouter} from 'sanity/structure'
 
-import {resolveMarkets, type MarketLanguage, type MarketsConfig} from '../core/config'
+import {resolveMarkets, type MarketsConfig} from '../core/config'
 import {setMarketLanguage} from './language'
+import {MarketPicker, type MarketOption} from './MarketPicker'
 
 /** One version of one language's document: published, or its draft. */
 type Member = {_id: string; language?: string; outdated: number}
@@ -77,103 +68,26 @@ function useMembers(languageField: string, id: string, type: string) {
   return members
 }
 
-/** The language's status, as the picker's subtitle. */
+/**
+ * Where a language's document stands against the source, as the picker's second line. Its
+ * publishing state is shown beside it, as dots (`MarketOption.published`, `.draft`).
+ */
 export function statusText(
   language: string,
   sourceLanguage: string,
   sourceTitle: string,
   document: LanguageDocument | undefined,
 ): string {
-  const publishing =
-    document && !document.published ? ' · Draft' : document?.draft ? ' · Edited' : ''
-  if (language === sourceLanguage) return `Source${publishing}`
+  if (language === sourceLanguage) return 'Source'
   if (!document) return `Made when ${sourceTitle} is published`
-  if (document.outdated > 0) return `${document.outdated} to review${publishing}`
-  return `Up to date${publishing}`
-}
-
-/** A language's flag, or its ID, as a preview's media. */
-const flagMedias = new Map<string, ComponentType>()
-function flagMedia(language: MarketLanguage): ComponentType {
-  const key = `${language.id}:${language.icon ?? ''}`
-  let Flag = flagMedias.get(key)
-  if (!Flag) {
-    Flag = function MarketsFlag() {
-      return (
-        <Text size={language.icon ? 3 : 1} align="center" weight="medium" style={{lineHeight: 1}}>
-          {language.icon ?? language.id.toUpperCase()}
-        </Text>
-      )
-    }
-    flagMedias.set(key, Flag)
-  }
-  return Flag
-}
-
-/** The current language's flag, as the button's icon. */
-const flagIcons = new Map<string, ComponentType>()
-function flagIcon(icon: string): ComponentType {
-  let Flag = flagIcons.get(icon)
-  if (!Flag) {
-    Flag = function MarketsFlagIcon() {
-      return <span style={{fontSize: '1.15em', lineHeight: 1}}>{icon}</span>
-    }
-    flagIcons.set(icon, Flag)
-  }
-  return Flag
-}
-
-/** The document's own title in one language, from the Studio's preview store. */
-function useDocumentTitle(id: string | undefined, type: string) {
-  const schemaType = useSchema().get(type)
-  const previewStore = useDocumentPreviewStore()
-  const [title, setTitle] = useState<string>()
-  useEffect(() => {
-    if (!id || !schemaType) return undefined
-    const subscription = previewStore
-      .observeForPreview({_id: id, _type: type}, schemaType, {perspective: ['drafts']})
-      .subscribe((prepared) => {
-        const value = prepared.snapshot as {title?: unknown} | null
-        setTitle(typeof value?.title === 'string' ? value.title : undefined)
-      })
-    return () => subscription.unsubscribe()
-  }, [previewStore, schemaType, id, type])
-  return title
-}
-
-function LanguageRow({
-  language,
-  document,
-  type,
-  status,
-  current,
-  onPick,
-}: {
-  language: MarketLanguage
-  document: LanguageDocument | undefined
-  type: string
-  status: string
-  current: boolean
-  onPick: () => void
-}) {
-  const title = useDocumentTitle(document?.id, type)
-  return (
-    <MenuItem padding={1} selected={current} disabled={!document} onClick={onPick}>
-      <DefaultPreview
-        layout="default"
-        title={title ?? language.title}
-        subtitle={title ? `${language.title} · ${status}` : status}
-        media={flagMedia(language) as ComponentProps<typeof DefaultPreview>['media']}
-      />
-    </MenuItem>
-  )
+  if (document.outdated > 0) return `${document.outdated} to review`
+  return 'Up to date'
 }
 
 /**
- * The document header's language picker: one row per language, drawn like a document list row
- * (the document's title, the language's flag) with its publishing state and whether it needs
- * review. Choosing one opens that language's document in the same pane and switches the Studio's
- * lists to it.
+ * The document header's market picker (`MarketPicker`) with this document's languages: each one's
+ * publishing state and whether it needs review. Choosing one opens that language's document in
+ * the same pane and switches the Studio's lists to it.
  */
 function LanguagePicker({
   config,
@@ -194,56 +108,34 @@ function LanguagePicker({
 
   const current =
     [...(members ?? [])].find(([, document]) => document.id === documentId)?.[0] ?? sourceLanguage
-  const currentLanguage = languages.find(({id}) => id === current)
+  const currentLanguage = languages.find(({id}) => id === current) ?? {id: current, title: current}
   const sourceTitle = languages.find(({id}) => id === sourceLanguage)?.title ?? sourceLanguage
 
+  const options: MarketOption[] | undefined = members
+    ? languages.map((language) => {
+        const document = members.get(language.id)
+        return {
+          language,
+          status: statusText(language.id, sourceLanguage, sourceTitle, document),
+          outdated: document?.outdated ?? 0,
+          published: document?.published ?? false,
+          draft: document?.draft ?? false,
+          disabled: !document,
+        }
+      })
+    : undefined
+
   return (
-    <MenuButton
+    <MarketPicker
       id={`markets-language-${documentId}`}
-      button={
-        <Button
-          mode="bleed"
-          icon={currentLanguage?.icon ? flagIcon(currentLanguage.icon) : EarthGlobeIcon}
-          iconRight={ChevronDownIcon}
-          text={currentLanguage?.title ?? current}
-          fontSize={1}
-          padding={2}
-        />
-      }
-      menu={
-        <Menu style={{minWidth: 300}}>
-          <Box paddingX={3} paddingTop={2} paddingBottom={1}>
-            <Label size={0} muted>
-              Languages
-            </Label>
-          </Box>
-          {members ? (
-            languages.map((language) => {
-              const document = members.get(language.id)
-              return (
-                <LanguageRow
-                  key={language.id}
-                  language={language}
-                  document={document}
-                  type={type}
-                  status={statusText(language.id, sourceLanguage, sourceTitle, document)}
-                  current={language.id === current}
-                  onPick={() => {
-                    if (!document) return
-                    setMarketLanguage(language.id)
-                    if (openedById && document.id !== documentId) replaceCurrent({id: document.id})
-                  }}
-                />
-              )
-            })
-          ) : (
-            <Flex justify="center" padding={3}>
-              <Spinner muted />
-            </Flex>
-          )}
-        </Menu>
-      }
-      popover={{portal: true, placement: 'bottom-end'}}
+      current={currentLanguage}
+      options={options}
+      onPick={(language) => {
+        const document = members?.get(language.id)
+        if (!document) return
+        setMarketLanguage(language.id)
+        if (openedById && document.id !== documentId) replaceCurrent({id: document.id})
+      }}
     />
   )
 }

@@ -47,8 +47,8 @@ export type MarketsLocalization = {
   defaultLanguage: string
   /** The field that holds a document's language. */
   field: string
-  /** Every language, the source first, with its title and icon. */
-  languages: {id: string; title: string; icon?: string}[]
+  /** Every language, the source first, with its title, icon and country. */
+  languages: {id: string; title: string; icon?: string; country?: string}[]
   /** The path prefix of a language other than `defaultLanguage`: `/fr`. */
   prefix: (language: string) => string
   /**
@@ -80,9 +80,12 @@ export function marketsLocalization(
   return {
     defaultLanguage: resolved.sourceLanguage,
     field: resolved.languageField,
-    languages: [...source, ...others].map(({id, title, icon}) =>
-      icon === undefined ? {id, title} : {id, title, icon},
-    ),
+    languages: [...source, ...others].map(({id, title, icon, country}) => {
+      const language: MarketsLocalization['languages'][number] = {id, title}
+      if (icon !== undefined) language.icon = icon
+      if (country !== undefined) language.country = country
+      return language
+    }),
     prefix: languagePrefix,
     group: GROUP_ID,
   }
