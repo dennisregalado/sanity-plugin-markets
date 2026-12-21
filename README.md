@@ -314,6 +314,34 @@ const alternates = `*[${sameGroup}]{language, "slug": slug.current}`
 const link = `link{label, "target": reference->${inLanguage()}{_type, "slug": slug.current}}`
 ```
 
+### Other plugins
+
+`marketsLocalization(config)` gives the config in the shape other plugins take as `localization`:
+the language field, the source language (served without a prefix), the languages with their
+titles and icons, the prefix of each other language (`/fr`, or pass `{languagePrefix}` as to
+`createDocumentPaths`) and `group`, a GROQ expression shared by a document and its twins.
+
+```ts
+import {marketsLocalization} from 'sanity-plugin-markets/core'
+
+const localization = marketsLocalization(markets)
+
+searchListing({localization, site: {document: (language) => `settings-${language}`}})
+linkPicker(routes, {localization})
+// sanity-plugin-visual-editor: the preview bar's language switcher
+createPreviewBar({/* … */, localization})
+```
+
+- [`sanity-plugin-search-listing`](https://github.com/dennisregalado/sanity-plugin-search-listing):
+  listings show `acme.com › fr › about`, handles are unique per language, and each language falls
+  back to its own settings document.
+- [`sanity-plugin-link-picker`](https://github.com/dennisregalado/sanity-plugin-link-picker):
+  the picker lists source documents; in a twin, a link's card and label show the target (and its
+  section) in that language, and a pasted `/fr/…` URL links to the source document.
+- [`sanity-plugin-visual-editor`](https://github.com/dennisregalado/sanity-plugin-visual-editor):
+  a language menu in the preview bar opens the same page in another language, at its translation's
+  own URL.
+
 ## Migrating from document-internationalization
 
 `sanity-plugin-markets/migrate` moves translations made with `@sanity/document-internationalization`
@@ -374,13 +402,13 @@ The check itself is exported as `isPatchAllowed` / `arePatchesAllowed` from
 
 ## API
 
-| Import                           | Exports                                                                                                                                                      |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `sanity-plugin-markets`          | `markets`, `marketList`, `inMarketLanguage`, `marketSingleton`, `useMarketLanguage`, `setMarketLanguage`, `marketLanguage$`, `withMarkets`, `defineMarkets`  |
-| `sanity-plugin-markets/core`     | `defineMarkets`, `resolveMarkets`, `marketsFunctionEvent`, `createDocumentPaths`, GROQ helpers, `syncTwin`, `fieldState`, `fieldRole`, `isTwin`, translators |
-| `sanity-plugin-markets/function` | `createMarketsHandler`, `syncAll`, `syncLanguage`, `deleteTwins`, `referenceMap`, `findTwinId`                                                               |
-| `sanity-plugin-markets/policy`   | `writePolicy`, `generatePolicy`, `policyModule`                                                                                                              |
-| `sanity-plugin-markets/migrate`  | `migrateFromDocumentInternationalization`, `findPairs`, `alignKeys`                                                                                          |
+| Import                           | Exports                                                                                                                                                                             |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sanity-plugin-markets`          | `markets`, `marketList`, `inMarketLanguage`, `marketSingleton`, `useMarketLanguage`, `setMarketLanguage`, `marketLanguage$`, `withMarkets`, `defineMarkets`                         |
+| `sanity-plugin-markets/core`     | `defineMarkets`, `resolveMarkets`, `marketsFunctionEvent`, `createDocumentPaths`, `marketsLocalization`, GROQ helpers, `syncTwin`, `fieldState`, `fieldRole`, `isTwin`, translators |
+| `sanity-plugin-markets/function` | `createMarketsHandler`, `syncAll`, `syncLanguage`, `deleteTwins`, `referenceMap`, `findTwinId`                                                                                      |
+| `sanity-plugin-markets/policy`   | `writePolicy`, `generatePolicy`, `policyModule`                                                                                                                                     |
+| `sanity-plugin-markets/migrate`  | `migrateFromDocumentInternationalization`, `findPairs`, `alignKeys`                                                                                                                 |
 
 Only public Sanity APIs are used, plus `document.unstable_languageFilter` for the header picker
 (the slot document-internationalization uses). The plugin doesn't touch

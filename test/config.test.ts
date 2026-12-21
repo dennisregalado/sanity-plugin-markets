@@ -2,7 +2,7 @@ import {describe, expect, test} from 'vitest'
 
 import {defaultTwinId, resolveMarkets} from '../src/core/config'
 import {marketsFunctionEvent} from '../src/core/event'
-import {createDocumentPaths} from '../src/core/paths'
+import {createDocumentPaths, marketsLocalization} from '../src/core/paths'
 import {inLanguage, twinQuery} from '../src/core/queries'
 import {alignKeys, findPairs} from '../src/migrate'
 import {marketListFilter} from '../src/studio/filter'
@@ -87,6 +87,38 @@ describe('createDocumentPaths', () => {
     })
     expect(regional('page', 'about', 'FR')).toBe('/fr-ca/about')
     expect(() => documentPath('product', 'x')).toThrow(/no route for document type product/)
+  })
+})
+
+describe('marketsLocalization', () => {
+  test('gives other plugins the source language, field, languages and group', () => {
+    const localization = marketsLocalization({
+      languages: [
+        {id: 'fr', title: 'French', icon: '🇫🇷'},
+        {id: 'en', title: 'English'},
+      ],
+      sourceLanguage: 'en',
+      languageField: 'locale',
+      types: ['page'],
+    })
+    expect(localization).toMatchObject({
+      defaultLanguage: 'en',
+      field: 'locale',
+      languages: [
+        {id: 'en', title: 'English'},
+        {id: 'fr', title: 'French', icon: '🇫🇷'},
+      ],
+      group: 'coalesce(i18n.source._ref, _id)',
+    })
+    expect(localization.prefix('fr')).toBe('/fr')
+  })
+
+  test('takes the same prefix option as createDocumentPaths', () => {
+    const localization = marketsLocalization(
+      {languages, types: ['page']},
+      {languagePrefix: (language) => `/${language}-ca`},
+    )
+    expect(localization.prefix('fr')).toBe('/fr-ca')
   })
 })
 
