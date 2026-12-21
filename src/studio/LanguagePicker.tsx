@@ -68,19 +68,20 @@ function useMembers(languageField: string, id: string, type: string) {
   return members
 }
 
-/** The language's status, as the picker's subtitle. */
+/**
+ * Where a language's document stands against the source, as the picker's second line. Its
+ * publishing state is shown beside it, as dots (`MarketOption.published`, `.draft`).
+ */
 export function statusText(
   language: string,
   sourceLanguage: string,
   sourceTitle: string,
   document: LanguageDocument | undefined,
 ): string {
-  const publishing =
-    document && !document.published ? ' · Draft' : document?.draft ? ' · Edited' : ''
-  if (language === sourceLanguage) return `Source${publishing}`
+  if (language === sourceLanguage) return 'Source'
   if (!document) return `Made when ${sourceTitle} is published`
-  if (document.outdated > 0) return `${document.outdated} to review${publishing}`
-  return `Up to date${publishing}`
+  if (document.outdated > 0) return `${document.outdated} to review`
+  return 'Up to date'
 }
 
 /**
@@ -117,6 +118,8 @@ function LanguagePicker({
           language,
           status: statusText(language.id, sourceLanguage, sourceTitle, document),
           outdated: document?.outdated ?? 0,
+          published: document?.published ?? false,
+          draft: document?.draft ?? false,
           disabled: !document,
         }
       })

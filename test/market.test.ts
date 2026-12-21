@@ -10,6 +10,7 @@ import {
   marketEmoji,
   marketMatches,
   marketName,
+  publishingText,
 } from '../src/studio/market'
 
 const france = {id: 'fr', title: 'French', icon: '🇫🇷'}
@@ -66,5 +67,16 @@ describe('market search', () => {
     expect(marketMatches(brazil, 'france')).toBe(false)
     expect(marketMatches(esperanto, 'esper')).toBe(true)
     expect(marketMatches(esperanto, 'br')).toBe(false)
+  })
+})
+
+describe('publishing state', () => {
+  test("names the dots: Sanity's published and draft", () => {
+    expect(publishingText({published: true, draft: false})).toBe('Published')
+    expect(publishingText({published: true, draft: true})).toBe(
+      'Published, with unpublished changes',
+    )
+    expect(publishingText({published: false, draft: true})).toBe('Draft, not published')
+    expect(publishingText({published: false, draft: false})).toBe('Not created yet')
   })
 })

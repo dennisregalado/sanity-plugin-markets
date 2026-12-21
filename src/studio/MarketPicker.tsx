@@ -1,4 +1,5 @@
 import {ChevronDownIcon} from '@sanity/icons/ChevronDown'
+import {RhombusFilledIcon} from '@sanity/icons/RhombusFilled'
 import {SearchIcon} from '@sanity/icons/Search'
 import {TranslateIcon} from '@sanity/icons/Translate'
 import {Box, Button, Card, Flex, Spinner, Stack, Text, TextInput} from '@sanity/ui'
@@ -14,15 +15,20 @@ import {
   marketEmoji,
   marketMatches,
   marketName,
+  publishingText,
 } from './market'
 
 /** One row of the picker: a language's document and its state, as the row's second line. */
 export type MarketOption = {
   language: MarketLanguage
-  /** `Source`, `Up to date · Draft`, `3 to review`, `Made when English is published`… */
+  /** Where it stands against the source: `Source`, `Up to date`, `3 to review`… */
   status: string
   /** Fields of this language's document that need review. */
   outdated: number
+  /** Its published version exists. */
+  published: boolean
+  /** Its draft exists: unpublished, or edited since it was published. */
+  draft: boolean
   /** No document in this language yet: the row is shown but can't be picked. */
   disabled: boolean
 }
@@ -51,18 +57,52 @@ function Emoji({children}: {children: ReactNode}) {
   )
 }
 
-/** Sanity UI's caution dot, for a document with fields to review. */
-function ReviewDot() {
+/**
+ * Fields to review: the caution rhombus that marks them on the form (`MarketMark`), so it reads
+ * as the same thing, and apart from the publishing dots.
+ */
+function ReviewMark({count}: {count: number}) {
   return (
-    <span
-      style={{
-        display: 'block',
-        width: 6,
-        height: 6,
-        borderRadius: 3,
-        background: 'var(--card-badge-caution-dot-color)',
-      }}
-    />
+    <Text size={1}>
+      <RhombusFilledIcon
+        aria-label={`${count} to review`}
+        style={{color: 'var(--card-badge-caution-icon-color)'}}
+      />
+    </Text>
+  )
+}
+
+const VISUALLY_HIDDEN: CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  clipPath: 'inset(50%)',
+  whiteSpace: 'nowrap',
+}
+
+function Dot({color}: {color: string}) {
+  return (
+    <span style={{display: 'block', width: 5, height: 5, borderRadius: 3, background: color}} />
+  )
+}
+
+/**
+ * The publishing state as the Studio's document lists show it: a green dot for the published
+ * version and a yellow one for a draft. Drawn here, as Studio v7 doesn't export its indicator.
+ */
+function PublishingDots(state: {published: boolean; draft: boolean}) {
+  if (!state.published && !state.draft) return null
+  const label = publishingText(state)
+  return (
+    // A default-tone card resets the badge colors, which a selected row's card changes
+    <Card as="span" tone="default" title={label} style={{background: 'transparent'}}>
+      <Flex gap={1} align="center">
+        {state.published && <Dot color="var(--card-badge-positive-dot-color)" />}
+        {state.draft && <Dot color="var(--card-badge-caution-dot-color)" />}
+        <span style={VISUALLY_HIDDEN}>{label}</span>
+      </Flex>
+    </Card>
   )
 }
 
@@ -95,7 +135,7 @@ export function MarketPicker({
   const currentOption = options?.find(({language}) => language.id === current.id)
   const toReview = (currentOption?.outdated ?? 0) > 0
 
-  const row = ({language, status, outdated, disabled}: MarketOption) => (
+  const row = ({language, status, outdated, published, draft, disabled}: MarketOption) => (
     <MenuItem
       key={language.id}
       paddingX={3}
@@ -111,15 +151,20 @@ export function MarketPicker({
             {marketName(language)}
           </Text>
           <Flex align="center" gap={2}>
-            {outdated > 0 && <ReviewDot />}
+            {outdated > 0 && <ReviewMark count={outdated} />}
             <Text size={1} muted textOverflow="ellipsis">
               {status}
             </Text>
           </Flex>
         </Stack>
-        <Text size={1} muted>
-          {languageCode(language)}
-        </Text>
+        <Flex align="center" gap={3} flex="none">
+          <PublishingDots published={published} draft={draft} />
+          <Box style={{minWidth: 24}}>
+            <Text size={1} muted align="right">
+              {languageCode(language)}
+            </Text>
+          </Box>
+        </Flex>
       </Flex>
     </MenuItem>
   )
@@ -148,7 +193,7 @@ export function MarketPicker({
             </Text>
             {toReview && (
               <span title={`${currentOption?.outdated} to review`}>
-                <ReviewDot />
+                <ReviewMark count={currentOption?.outdated ?? 0} />
               </span>
             )}
           </Flex>

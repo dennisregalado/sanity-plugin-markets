@@ -78,3 +78,11 @@ export function marketMatches(language: MarketLanguage, query: string): boolean 
     text?.toLowerCase().includes(q),
   )
 }
+
+/** The publishing state's words, for the dots' tooltip and label. */
+export function publishingText({published, draft}: {published: boolean; draft: boolean}): string {
+  if (published && draft) return 'Published, with unpublished changes'
+  if (published) return 'Published'
+  if (draft) return 'Draft, not published'
+  return 'Not created yet'
+}

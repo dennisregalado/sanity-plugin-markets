@@ -48,8 +48,10 @@ source the only document anyone structures:
 
 - **A market picker in the document header**, drawn like the perspective switcher: a pill with the
   document's market as its country's flag and code (`🇫🇷 FR`), and beside it the language (`FR`).
-  The menu lists each market (France, Canada…) with its language's document state: the source, up
-  to date, to review, a draft. A dot on the pill marks fields to review. Past three markets the
+  The menu lists each market (France, Canada…) with where its document stands against the source
+  (the source, up to date, to review) and, beside its language code, its publishing state as the
+  Studio's dots: green for published, yellow for a draft. The field marks' rhombus on the pill and
+  on a row marks fields to review. Past three markets the
   menu gets a search field. Picking a market opens that language's document in the same pane and
   switches the whole Studio to it, lists included. A market's country is the language's `country`,
   else its flag `icon`'s; flags are emoji, so nothing is loaded for them.
