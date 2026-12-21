@@ -120,6 +120,20 @@ describe('marketsLocalization', () => {
     )
     expect(localization.prefix('fr')).toBe('/fr-ca')
   })
+
+  test("passes each language's country on, and leaves out what isn't set", () => {
+    const localization = marketsLocalization({
+      languages: [
+        {id: 'en', title: 'English', icon: '🇺🇸'},
+        {id: 'pt-br', title: 'Portuguese', country: 'BR'},
+      ],
+      types: ['page'],
+    })
+    expect(localization.languages).toStrictEqual([
+      {id: 'en', title: 'English', icon: '🇺🇸'},
+      {id: 'pt-br', title: 'Portuguese', country: 'BR'},
+    ])
+  })
 })
 
 describe('the Function event', () => {

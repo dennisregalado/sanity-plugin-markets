@@ -46,9 +46,13 @@ source the only document anyone structures:
 
 ## What editors see
 
-- **A language picker in the document header.** It shows each language's document, its publishing
-  state and whether it has something to review. Picking a language opens that language's document
-  in the same pane and switches the whole Studio to it, lists included.
+- **A market picker in the document header**, drawn like the perspective switcher: a pill with the
+  document's market as its country's flag and code (`🇫🇷 FR`), and beside it the language (`FR`).
+  The menu lists each market (France, Canada…) with its language's document state: the source, up
+  to date, to review, a draft. A dot on the pill marks fields to review. Past three markets the
+  menu gets a search field. Picking a market opens that language's document in the same pane and
+  switches the whole Studio to it, lists included. A market's country is the language's `country`,
+  else its flag `icon`'s; flags are emoji, so nothing is loaded for them.
 - **One list per type**, in the picked language. No per-language rows or panes. In other languages
   the list menu has **Show only to review**.
 - **Field marks**, after Shopify's market overrides. A field that follows the source shows nothing.
@@ -97,7 +101,7 @@ export default defineMarkets({
 
 | Option               | Default                                        | What it does                                                                                                                  |
 | -------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `languages`          | (required)                                     | Every language, the source included: `{id, title, icon?}`.                                                                    |
+| `languages`          | (required)                                     | Every language, the source included: `{id, title, icon?, country?}`. `country` is an ISO code (`FR`) for the market pickers.  |
 | `sourceLanguage`     | the first language                             | The language editors create documents in.                                                                                     |
 | `types`              | (required)                                     | Document types that get a twin per language.                                                                                  |
 | `languageField`      | `'language'`                                   | The field that holds a document's language. The plugin adds it (hidden) when a type doesn't have it.                          |
@@ -328,7 +332,7 @@ const localization = marketsLocalization(markets)
 
 searchListing({localization, site: {document: (language) => `settings-${language}`}})
 linkPicker(routes, {localization})
-// sanity-plugin-visual-editor: the preview bar's language switcher
+// sanity-plugin-visual-editor: the preview bar's market picker
 createPreviewBar({/* … */, localization})
 ```
 
@@ -339,8 +343,8 @@ createPreviewBar({/* … */, localization})
   the picker lists source documents; in a twin, a link's card and label show the target (and its
   section) in that language, and a pasted `/fr/…` URL links to the source document.
 - [`sanity-plugin-visual-editor`](https://github.com/dennisregalado/sanity-plugin-visual-editor):
-  a language menu in the preview bar opens the same page in another language, at its translation's
-  own URL.
+  a market picker in the preview bar, like the header's, opens the same page in another language,
+  at its translation's own URL. In the Visual Editor tool it takes the place of the header's.
 
 ## Migrating from document-internationalization
 
