@@ -1,5 +1,4 @@
 import {ChevronDownIcon} from '@sanity/icons/ChevronDown'
-import {RhombusFilledIcon} from '@sanity/icons/RhombusFilled'
 import {SearchIcon} from '@sanity/icons/Search'
 import {TranslateIcon} from '@sanity/icons/Translate'
 import {Box, Button, Card, Flex, Spinner, Stack, Text, TextInput} from '@sanity/ui'
@@ -58,35 +57,58 @@ function Emoji({children}: {children: ReactNode}) {
 }
 
 /**
- * Fields to review, on the pill: the caution rhombus that marks them on the form (`MarketMark`),
- * at the publishing dots' size. A row says it in words instead.
+ * A mark drawn as a Sanity icon is drawn: an SVG one `em` high on the icons' 25-unit grid, marked
+ * `data-sanity-icon`, in a `Text`. `Text` sizes and lines up its icons with its letters (the
+ * chevron, the translate icon), so the mark sits level with the market's code and the language
+ * code, whatever the font. Its viewBox is only as wide as the mark, so the gaps beside it are the
+ * flex gaps alone.
  */
-function ReviewMark({count}: {count: number}) {
+function Mark({
+  width,
+  label,
+  children,
+}: {
+  /** The mark's width in grid units. */
+  width: number
+  label: string
+  children: ReactNode
+}) {
   return (
-    <RhombusFilledIcon
-      aria-label={`${count} to review`}
-      style={{
-        display: 'block',
-        fontSize: 13,
-        margin: -2,
-        color: 'var(--card-badge-caution-icon-color)',
-      }}
-    />
+    <Text size={1}>
+      <svg
+        role="img"
+        aria-label={label}
+        width={`${width / 25}em`}
+        height="1em"
+        viewBox={`0 0 ${width} 25`}
+        data-sanity-icon="markets-mark"
+        // Text's icon margin trims the icons' padding on all sides; these marks have none across
+        style={{marginLeft: 0, marginRight: 0}}
+      >
+        <title>{label}</title>
+        {children}
+      </svg>
+    </Text>
   )
 }
 
-const VISUALLY_HIDDEN: CSSProperties = {
-  position: 'absolute',
-  width: 1,
-  height: 1,
-  overflow: 'hidden',
-  clipPath: 'inset(50%)',
-  whiteSpace: 'nowrap',
-}
+/** The dots' and the rhombus' grid units: 6 make 5px at the 21px of a size 1 `Text` icon. */
+const DOT = 6
+const DOT_GAP = 4
 
-function Dot({color}: {color: string}) {
+/**
+ * Fields to review, on the pill: the caution rhombus that marks them on the form (`MarketMark`),
+ * at the publishing dots' scale. A row says it in words instead.
+ */
+function ReviewMark({count}: {count: number}) {
+  const half = 5
   return (
-    <span style={{display: 'block', width: 5, height: 5, borderRadius: 3, background: color}} />
+    <Mark width={half * 2} label={`${count} to review`}>
+      <path
+        d={`M${half} ${12.5 - half}L${half * 2} 12.5L${half} ${12.5 + half}L0 12.5Z`}
+        fill="var(--card-badge-caution-icon-color)"
+      />
+    </Mark>
   )
 }
 
@@ -95,16 +117,28 @@ function Dot({color}: {color: string}) {
  * version and a yellow one for a draft. Drawn here, as Studio v7 doesn't export its indicator.
  */
 function PublishingDots(state: {published: boolean; draft: boolean}) {
-  if (!state.published && !state.draft) return null
-  const label = publishingText(state)
+  const colors = [
+    state.published && 'var(--card-badge-positive-dot-color)',
+    state.draft && 'var(--card-badge-caution-dot-color)',
+  ].filter((color): color is string => Boolean(color))
+  if (colors.length === 0) return null
   return (
     // A default-tone card resets the badge colors, which a selected row's card changes
-    <Card as="span" tone="default" title={label} style={{background: 'transparent'}}>
-      <Flex gap={1} align="center">
-        {state.published && <Dot color="var(--card-badge-positive-dot-color)" />}
-        {state.draft && <Dot color="var(--card-badge-caution-dot-color)" />}
-        <span style={VISUALLY_HIDDEN}>{label}</span>
-      </Flex>
+    <Card as="span" tone="default" style={{background: 'transparent'}}>
+      <Mark
+        width={colors.length * DOT + (colors.length - 1) * DOT_GAP}
+        label={publishingText(state)}
+      >
+        {colors.map((color, index) => (
+          <circle
+            key={color}
+            cx={DOT / 2 + index * (DOT + DOT_GAP)}
+            cy={12.5}
+            r={DOT / 2}
+            fill={color}
+          />
+        ))}
+      </Mark>
     </Card>
   )
 }
@@ -191,11 +225,7 @@ export function MarketPicker({
             <Text size={1} weight="medium">
               {marketCode(current)}
             </Text>
-            {toReview && (
-              <span title={`${currentOption?.outdated} to review`}>
-                <ReviewMark count={currentOption?.outdated ?? 0} />
-              </span>
-            )}
+            {toReview && <ReviewMark count={currentOption?.outdated ?? 0} />}
           </Flex>
         </Box>
         <MenuButton
