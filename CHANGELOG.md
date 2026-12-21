@@ -4,7 +4,7 @@
 
 ### Minor Changes
 
-- The document header's language picker is now a market picker, drawn like the perspective switcher and like `sanity-plugin-visual-editor`'s preview bar: a pill with the document's market as its country's flag emoji and code (`🇫🇷 FR`), and beside it the language as plain text (`FR`). The menu lists each market by country with where its document stands against the source (source, up to date, to review) and its publishing state as the Studio's green and yellow dots (published, draft), the caution rhombus from the field marks flags fields to review on the pill and in the menu, and past three markets the menu gets a search field over a list that scrolls after five rows. Languages take an optional `country` (an ISO code) for when the flag isn't the market's; `marketsLocalization()` passes it on.
+- The document header's language picker is now a market picker, drawn like the perspective switcher and like `sanity-plugin-visual-editor`'s preview bar: a pill with the document's market as its country's flag emoji and code (`🇫🇷 FR`), and beside it the language as plain text (`FR`). The menu lists each market by country with where its document stands against the source (source, up to date, to review) and its publishing state as the Studio's green and yellow dots (published, draft), a small caution rhombus from the field marks on the pill flags that the open document has fields to review, and past three markets the menu gets a search field over a list that scrolls after five rows. Languages take an optional `country` (an ISO code) for when the flag isn't the market's; `marketsLocalization()` passes it on.
 
 ## 6.1.0
 

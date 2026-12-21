@@ -58,17 +58,20 @@ function Emoji({children}: {children: ReactNode}) {
 }
 
 /**
- * Fields to review: the caution rhombus that marks them on the form (`MarketMark`), so it reads
- * as the same thing, and apart from the publishing dots.
+ * Fields to review, on the pill: the caution rhombus that marks them on the form (`MarketMark`),
+ * at the publishing dots' size. A row says it in words instead.
  */
 function ReviewMark({count}: {count: number}) {
   return (
-    <Text size={1}>
-      <RhombusFilledIcon
-        aria-label={`${count} to review`}
-        style={{color: 'var(--card-badge-caution-icon-color)'}}
-      />
-    </Text>
+    <RhombusFilledIcon
+      aria-label={`${count} to review`}
+      style={{
+        display: 'block',
+        fontSize: 13,
+        margin: -2,
+        color: 'var(--card-badge-caution-icon-color)',
+      }}
+    />
   )
 }
 
@@ -135,7 +138,7 @@ export function MarketPicker({
   const currentOption = options?.find(({language}) => language.id === current.id)
   const toReview = (currentOption?.outdated ?? 0) > 0
 
-  const row = ({language, status, outdated, published, draft, disabled}: MarketOption) => (
+  const row = ({language, status, published, draft, disabled}: MarketOption) => (
     <MenuItem
       key={language.id}
       paddingX={3}
@@ -150,12 +153,9 @@ export function MarketPicker({
           <Text size={1} weight="medium" textOverflow="ellipsis">
             {marketName(language)}
           </Text>
-          <Flex align="center" gap={2}>
-            {outdated > 0 && <ReviewMark count={outdated} />}
-            <Text size={1} muted textOverflow="ellipsis">
-              {status}
-            </Text>
-          </Flex>
+          <Text size={1} muted textOverflow="ellipsis">
+            {status}
+          </Text>
         </Stack>
         <Flex align="center" gap={3} flex="none">
           <PublishingDots published={published} draft={draft} />
