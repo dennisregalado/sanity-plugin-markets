@@ -1,6 +1,6 @@
 {
   "name": "sanity-plugin-markets",
-  "version": "6.0.0",
+  "version": "6.1.0",
   "description": "Translate a Sanity Studio the way Shopify does: one source document, a twin per language kept in step by a Sanity Function, and a language switch in the document header",
   "keywords": [
     "i18n",

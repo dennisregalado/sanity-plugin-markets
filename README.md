@@ -402,13 +402,13 @@ The check itself is exported as `isPatchAllowed` / `arePatchesAllowed` from
 
 ## API
 
-| Import                           | Exports                                                                                                                                                      |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `sanity-plugin-markets`          | `markets`, `marketList`, `inMarketLanguage`, `marketSingleton`, `useMarketLanguage`, `setMarketLanguage`, `marketLanguage$`, `withMarkets`, `defineMarkets`  |
+| Import                           | Exports                                                                                                                                                                             |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sanity-plugin-markets`          | `markets`, `marketList`, `inMarketLanguage`, `marketSingleton`, `useMarketLanguage`, `setMarketLanguage`, `marketLanguage$`, `withMarkets`, `defineMarkets`                         |
 | `sanity-plugin-markets/core`     | `defineMarkets`, `resolveMarkets`, `marketsFunctionEvent`, `createDocumentPaths`, `marketsLocalization`, GROQ helpers, `syncTwin`, `fieldState`, `fieldRole`, `isTwin`, translators |
-| `sanity-plugin-markets/function` | `createMarketsHandler`, `syncAll`, `syncLanguage`, `deleteTwins`, `referenceMap`, `findTwinId`                                                               |
-| `sanity-plugin-markets/policy`   | `writePolicy`, `generatePolicy`, `policyModule`                                                                                                              |
-| `sanity-plugin-markets/migrate`  | `migrateFromDocumentInternationalization`, `findPairs`, `alignKeys`                                                                                          |
+| `sanity-plugin-markets/function` | `createMarketsHandler`, `syncAll`, `syncLanguage`, `deleteTwins`, `referenceMap`, `findTwinId`                                                                                      |
+| `sanity-plugin-markets/policy`   | `writePolicy`, `generatePolicy`, `policyModule`                                                                                                                                     |
+| `sanity-plugin-markets/migrate`  | `migrateFromDocumentInternationalization`, `findPairs`, `alignKeys`                                                                                                                 |
 
 Only public Sanity APIs are used, plus `document.unstable_languageFilter` for the header picker
 (the slot document-internationalization uses). The plugin doesn't touch
