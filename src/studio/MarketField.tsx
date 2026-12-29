@@ -16,7 +16,7 @@ import {languageTitle, resolveMarkets, type MarketsConfigWithPolicy} from '../co
 import {arePatchesAllowed, type GuardPatch} from '../core/guard'
 import {fieldRole} from '../core/policy'
 import {
-  fieldState,
+  entryState,
   getAt,
   pathToString,
   plainText,
@@ -27,7 +27,7 @@ import {
 import {isTwin} from '../core/twin'
 import {API_VERSION} from './api'
 import {FieldMark, Marked, RollUpMark, type MarkState} from './MarketMark'
-import {applyMachineTranslation, markReviewed, revertToSource} from './twin-patch'
+import {applyMachineTranslation, markReviewed, resetToSource, revertToSource} from './twin-patch'
 
 type FormDocument = {
   _id?: string
@@ -59,24 +59,7 @@ function entriesUnder(twin: FormDocument, path: string) {
   )
 }
 
-/** The roll-up of some entries: amber if any needs review, green if any is translated. */
-function rollUp(twin: FormDocument, entries: FieldEntry[]) {
-  let translated = 0
-  let changed = 0
-  for (const entry of entries) {
-    const state = fieldState(entry, getAt(twin, entry.path))
-    if (state === 'changed') changed++
-    else if (state === 'translated') translated++
-  }
-  if (changed) return {state: 'changed' as MarkState, label: `${changed} to review`}
-  if (translated) {
-    return {
-      state: 'translated' as MarkState,
-      label: translated === 1 ? '1 field translated' : `${translated} fields translated`,
-    }
-  }
-  return undefined
-}
+const plural = (count: number, one: string, many: string) => (count === 1 ? one : many)
 
 const patchesOf = (event: Parameters<InputProps['onChange']>[0]): GuardPatch[] =>
   PatchEvent.from(event).patches
@@ -94,11 +77,43 @@ export function createMarketComponents(options: MarketsConfigWithPolicy) {
     return isTwin(options, document) ? document : undefined
   }
 
+  const stateOf = (twin: FormDocument, entry: FieldEntry) =>
+    entryState(policy, String(twin._type), twin, entry)
+
   /**
-   * Inputs of a twin: text and local fields (a URL handle) are editable; everything else follows
-   * the source and is read-only; arrays keep the source's items and order. Array and shared inputs
-   * also have their changes checked, so a custom input that ignores the lock (a sortable tree)
-   * can still edit item text but can't add, remove or reorder items.
+   * The roll-up of some entries: amber if any needs review, green if any is translated or
+   * overridden.
+   */
+  function rollUp(twin: FormDocument, entries: FieldEntry[]) {
+    let translated = 0
+    let overridden = 0
+    let changed = 0
+    for (const entry of entries) {
+      const state = stateOf(twin, entry)
+      if (state === 'changed') changed++
+      else if (state === 'translated') translated++
+      else if (state === 'overridden') overridden++
+    }
+    if (changed) return {state: 'changed' as MarkState, label: `${changed} to review`}
+    const parts = [
+      translated && plural(translated, '1 field translated', `${translated} fields translated`),
+      overridden && plural(overridden, '1 field overridden', `${overridden} fields overridden`),
+    ].filter(Boolean)
+    if (parts.length) {
+      return {
+        state: (translated ? 'translated' : 'overridden') as MarkState,
+        label: parts.join(', '),
+      }
+    }
+    return undefined
+  }
+
+  /**
+   * Inputs of a twin: text, local (a URL handle) and adapt fields are editable; everything else
+   * follows the source and is read-only; arrays keep the source's items and order, except inside
+   * an adapt field, where adding, removing and reordering items is the market's override. Array
+   * and shared inputs also have their changes checked, so a custom input that ignores the lock (a
+   * sortable tree) can still edit item text but can't add, remove or reorder items.
    */
   function MarketInput(props: InputProps) {
     const twin = useTwin()
@@ -195,8 +210,15 @@ export function createMarketComponents(options: MarketsConfigWithPolicy) {
     }
     const path = pathToString(props.path as PathSegment[])
     const entry = twin.i18n.fields?.find((field) => field.path === path)
-    const state = entry && fieldState(entry, getAt(twin, path))
-    const rolled = entry ? undefined : rollUp(twin, entriesUnder(twin, path))
+    const state = entry && stateOf(twin, entry)
+    // An adapt field that follows the source rolls up the text translated inside it.
+    const rolled =
+      entry && state !== 'follows'
+        ? undefined
+        : rollUp(
+            twin,
+            entriesUnder(twin, path).filter((field) => field !== entry),
+          )
     const language = twin[config.languageField]
 
     // Always wrapped, mark or not: typing the first letter of a translation turns the field green,
@@ -260,11 +282,30 @@ export function createMarketComponents(options: MarketsConfigWithPolicy) {
       () => (language ? {source: config.sourceLanguage, target: language} : undefined),
       [language],
     )
+    const title = languageTitle(config, language)
+    if (entry.role === 'adapt') {
+      return (
+        <FieldMark
+          state={state}
+          sourceTitle={sourceTitle}
+          languageTitle={title}
+          loadSource={loadSource}
+          note={
+            state === 'changed'
+              ? `${sourceTitle} changed since ${title} overrode it.`
+              : `${title}'s own. Changes in ${sourceTitle} don't reach it.`
+          }
+          resetLabel={`Reset to ${sourceTitle}`}
+          onReset={attempt(() => resetToSource(client, twinId, sourceId, entry, options))}
+          onKeep={attempt(() => markReviewed(client, twinId, sourceId, entry))}
+        />
+      )
+    }
     return (
       <FieldMark
         state={state}
         sourceTitle={sourceTitle}
-        languageTitle={languageTitle(config, language)}
+        languageTitle={title}
         loadSource={loadSource}
         resetLabel={machine && languages ? 'Use machine translation' : `Use ${sourceTitle}`}
         onReset={attempt(() =>

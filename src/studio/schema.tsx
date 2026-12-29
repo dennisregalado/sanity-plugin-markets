@@ -35,6 +35,7 @@ function i18nField(type: string, group: string | undefined) {
             type: 'object',
             fields: [
               defineField({name: 'path', type: 'string'}),
+              defineField({name: 'role', type: 'string', options: {list: ['adapt']}}),
               defineField({name: 'mode', type: 'string', options: {list: ['fallback', 'auto']}}),
               defineField({name: 'sourceHash', type: 'string'}),
               defineField({name: 'valueHash', type: 'string'}),

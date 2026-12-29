@@ -69,3 +69,21 @@ export const syncOptions = {
   id: 'abc-fr',
   mapRef: (id: string) => id.replace(/-en$/, '-fr'),
 }
+
+/**
+ * The same policy with adapt fields: the sections array, a setting and a reference follow the
+ * source until a market overrides them.
+ */
+export const adaptPolicy: Policy = {
+  documents: {
+    doc: {
+      o: {
+        ...(policy.documents.doc as {o: Record<string, Policy['types'][string]>}).o,
+        visibility: {adapt: 'shared'},
+        related: {adapt: 'shared'},
+        sections: {adapt: {a: {hero: '#hero', image: 'shared'}}},
+      },
+    },
+  },
+  types: policy.types,
+}

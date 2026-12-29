@@ -9,6 +9,7 @@
  *   named `url`).
  *
  * `fieldRoles` in the config overrides what the schema can't tell apart (an email is a string).
+ * `adapt` there wraps the field's own node, `{adapt: node}`, so text inside it keeps its role.
  */
 
 import {resolveMarkets, type FieldRole, type MarketsConfig} from '../core/config'
@@ -52,9 +53,17 @@ export function generatePolicy(
   const compiling = new Set<string>()
   const roleOf = (key: string): FieldRole | undefined => fieldRoles[key]
 
+  /** `node` as an adapt field. */
+  const adapt = (node: PolicyNode): PolicyNode => ({adapt: node})
+
   function named(name: string): PolicyNode {
     const role = roleOf(name)
+    if (role === 'adapt') return adapt(namedNode(name))
     if (role) return role
+    return namedNode(name)
+  }
+
+  function namedNode(name: string): PolicyNode {
     if (localTypes.has(name)) return 'local'
     if (name.endsWith('.reference')) return 'shared'
     if (name in types) return types[name] === 'shared' ? 'shared' : `#${name}`
@@ -105,7 +114,8 @@ export function generatePolicy(
         for (const [key, attribute] of Object.entries(attributes)) {
           if (key.startsWith('_')) continue
           const role = owner ? roleOf(`${owner}.${key}`) : undefined
-          if (role) fields[key] = role
+          if (role === 'adapt') fields[key] = adapt(compile(attribute.value))
+          else if (role) fields[key] = role
           else if (localKeys.has(key)) fields[key] = 'local'
           else if (sharedKeys.has(key) && attribute.value.type === 'string') fields[key] = 'shared'
           else fields[key] = compile(attribute.value)
@@ -163,7 +173,8 @@ export function generatePolicy(
       }
       return
     }
-    Object.values('o' in node ? node.o : node.a).forEach(visit)
+    if ('adapt' in node) visit(node.adapt)
+    else Object.values('o' in node ? node.o : node.a).forEach(visit)
   }
   Object.values(documents).forEach(visit)
 

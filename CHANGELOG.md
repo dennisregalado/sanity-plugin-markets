@@ -1,5 +1,12 @@
 # sanity-plugin-markets
 
+## 6.3.0
+
+### Minor Changes
+
+- A new field role, `adapt`, for content that differs by market rather than by language, after Shopify's market overrides: `fieldRoles: {'page.sections': 'adapt'}`. An adapt field follows the source in every twin (arrays keep the source's items and order, text inside stays translatable) until a market changes it: adding, removing or reordering items, or changing a shared value inside. From then on the sync keeps the twin's value and flags it when the source changes. The state is derived from the value, as for text: an `i18n.fields` entry with `role: 'adapt'` hashes the value's shape (`shapeOf`, everything but text and local values). In the Studio an adapt field is editable in twins, arrays unlocked, its diamond marks an override (amber once the source changed) and offers **Reset to** the source or **Keep**; the structure guard lets its changes through. The policy writes it as `{adapt: node}`; new core exports `entryState`, `shapeOf`, `shapeHash`, `adaptEntryFor` and `isAdaptNode`.
+- `migrateFromDocumentInternationalization` keeps a twin's differing adapt values as the market's overrides, and reads other metadata shapes: `metadataType` (default `translation.metadata`), `metadataField` (default `translations`) and `metadataLanguageKey` (default: the entry's `language`, else its `_key`).
+
 ## 6.2.0
 
 ### Minor Changes

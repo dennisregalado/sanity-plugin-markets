@@ -63,12 +63,16 @@ source the only document anyone structures:
     translation);
   - amber diamond: translated, and the source changed since; click it to see the new source text,
     then **Keep** or replace it.
+  - on an `adapt` field (below), green means the market overrode it and amber that the source
+    changed since; click it to **Reset to** the source, or **Keep** the override.
 
   Marks roll up to the objects and array items that contain them, and amber documents are badged
   in lists.
 
 - **A locked structure.** In a twin, arrays can't be added to, removed from or reordered; shared
   fields (images, numbers, references, settings) are read-only. Text inside them stays editable.
+  Fields you mark `adapt` are the exception: a market can change them, sections included, as a
+  Shopify market overrides a theme setting.
 - **No delete, duplicate or unpublish on twins**: the Function makes and deletes them with their
   source.
 
@@ -142,6 +146,8 @@ the twin, published and draft:
 - text nobody translated follows the source, or a machine translation of it, and is refreshed
   when the source changes;
 - text a person translated is kept, and flagged when its source changes;
+- `adapt` fields follow the source until a market changes them, then are kept, and flagged when
+  the source changes;
 - local fields (the language, slugs) are each language's own;
 - nothing is written when nothing changed, so reruns are free.
 
@@ -229,15 +235,44 @@ await writePolicy(config, {schema: 'schema.json', out: 'functions/markets-sync/p
 Run it whenever the schema changes, next to TypeGen: `sanity schema extract && node
 scripts/markets-policy.ts`.
 
-| Role      | Default for                                                                                        | In a twin                                 |
-| --------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| `text`    | strings without an options list, text, Portable Text                                               | editable; follows the source until edited |
-| `shared`  | everything else: images, files, numbers, booleans, option strings, references, strings named `url` | read-only copy of the source              |
-| `local`   | the language field, `i18n`, slugs                                                                  | each language's own; copied once          |
-| container | objects and arrays that hold text                                                                  | arrays keep the source's items and order  |
+| Role      | Default for                                                                                        | In a twin                                                        |
+| --------- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `text`    | strings without an options list, text, Portable Text                                               | editable; follows the source until edited                        |
+| `shared`  | everything else: images, files, numbers, booleans, option strings, references, strings named `url` | read-only copy of the source                                     |
+| `local`   | the language field, `i18n`, slugs                                                                  | each language's own; copied once                                 |
+| `adapt`   | nothing; opt in with `fieldRoles`                                                                  | follows the source until a market overrides it; reset to go back |
+| container | objects and arrays that hold text                                                                  | arrays keep the source's items and order                         |
 
 Override with `fieldRoles` (an email field is a string, but not prose), and pass
 `sharedFieldNames` or `localTypes` to `writePolicy` to change the defaults.
+
+### Market overrides (`adapt`)
+
+Some content differs by market, not by language: a homepage's sections, a collection's grid, a
+page's visibility. Mark those fields `adapt` and they work like Shopify's market overrides:
+
+```ts
+// markets.config.ts
+fieldRoles: {
+  'page.sections': 'adapt', // one field of a type
+  'collection.grid': 'adapt',
+  visibility: 'adapt', // every use of a named type
+}
+```
+
+- **Until a market changes it**, the field follows the source as it otherwise would: shared values
+  are copied, references mapped, an array keeps the source's items and order, and text inside
+  stays translatable per item. Translating that text is not an override.
+- **A market changes it** by editing it in the twin: adding, removing or reordering items,
+  changing a shared value inside, setting or clearing it. From then on the sync keeps the twin's
+  value, and flags it amber when the source changes. Text entries inside an overridden value are
+  dropped: the whole value is the market's.
+- **Reset to source** (the field's diamond) drops the override in the twin's draft, and the field
+  follows the source again from the next publish. **Keep** clears the amber flag and keeps the
+  override.
+
+In the policy an adapt field is `{adapt: node}`: the node it would have had, wrapped, so the text
+inside keeps its role. Regenerate the policy after changing `fieldRoles`.
 
 ## Structure
 
@@ -377,11 +412,25 @@ sanity exec scripts/migrate.ts --with-user-token -- --apply # write
    ID and gets `i18n.source`. Array keys are matched to the source's where the arrays hold the same
    item types in the same order, so translated text lands on the right item.
 2. Every published source document is synced, twice: the second pass maps references to twins the
-   first one made. Text that differs from the source is kept, as translated. Missing twins are made.
-3. The `translation.metadata` documents are deleted, unless a sync failed; a rerun finishes.
+   first one made. Text that differs from the source is kept, as translated; `adapt` fields that
+   differ from it are kept, as the market's overrides. Missing twins are made.
+3. The metadata documents are deleted, unless a sync failed; a rerun finishes.
 
-Content a translation had and its source doesn't (an extra section) follows the source; the
-export keeps it. Then remove `documentInternationalization()` from the Studio, add `markets()`,
+Content a translation had and its source doesn't (an extra section) follows the source, unless
+the field is `adapt`; the export keeps it.
+
+Groups stored another way, such as `market.metadata` documents with a `markets` array, are read
+with `metadataType` and `metadataField`. Each entry's language is its `language`, else its
+`_key`; name another field with `metadataLanguageKey`.
+
+````ts
+await migrateFromDocumentInternationalization(client, {
+  ...config,
+  policy: POLICY,
+  metadataType: 'market.metadata', // default 'translation.metadata'
+  metadataField: 'markets', // default 'translations'
+})
+``` Then remove `documentInternationalization()` from the Studio, add `markets()`,
 and deploy the Function.
 
 ## Custom array inputs
@@ -392,8 +441,8 @@ Sanity's own array inputs honour: no drag handles, no item menu actions, no "Add
 
 A custom array input (a sortable tree, a grid) may ignore those options and still show its
 controls. The plugin also checks every change such an input makes on a twin before it is applied:
-changes inside text and local fields go through, and anything that would add, remove, move or
-change shared content is dropped, with a notice that the structure follows the source language. So
+changes inside text, local and adapt fields go through, and anything that would add, remove, move
+or change shared content is dropped, with a notice that the structure follows the source language. So
 item labels stay translatable, and the structure can't drift.
 
 To hide the controls as well, read the options in your input:
@@ -401,20 +450,20 @@ To hide the controls as well, read the options in your input:
 ```ts
 const options = props.schemaType.options as {sortable?: boolean; disableActions?: string[]}
 const locked = options?.sortable === false
-```
+````
 
 The check itself is exported as `isPatchAllowed` / `arePatchesAllowed` from
 `sanity-plugin-markets/core`.
 
 ## API
 
-| Import                           | Exports                                                                                                                                                                             |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sanity-plugin-markets`          | `markets`, `marketList`, `inMarketLanguage`, `marketSingleton`, `useMarketLanguage`, `setMarketLanguage`, `marketLanguage$`, `withMarkets`, `defineMarkets`                         |
-| `sanity-plugin-markets/core`     | `defineMarkets`, `resolveMarkets`, `marketsFunctionEvent`, `createDocumentPaths`, `marketsLocalization`, GROQ helpers, `syncTwin`, `fieldState`, `fieldRole`, `isTwin`, translators |
-| `sanity-plugin-markets/function` | `createMarketsHandler`, `syncAll`, `syncLanguage`, `deleteTwins`, `referenceMap`, `findTwinId`                                                                                      |
-| `sanity-plugin-markets/policy`   | `writePolicy`, `generatePolicy`, `policyModule`                                                                                                                                     |
-| `sanity-plugin-markets/migrate`  | `migrateFromDocumentInternationalization`, `findPairs`, `alignKeys`                                                                                                                 |
+| Import                           | Exports                                                                                                                                                                                                      |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sanity-plugin-markets`          | `markets`, `marketList`, `inMarketLanguage`, `marketSingleton`, `useMarketLanguage`, `setMarketLanguage`, `marketLanguage$`, `withMarkets`, `defineMarkets`                                                  |
+| `sanity-plugin-markets/core`     | `defineMarkets`, `resolveMarkets`, `marketsFunctionEvent`, `createDocumentPaths`, `marketsLocalization`, GROQ helpers, `syncTwin`, `fieldState`, `entryState`, `shapeOf`, `fieldRole`, `isTwin`, translators |
+| `sanity-plugin-markets/function` | `createMarketsHandler`, `syncAll`, `syncLanguage`, `deleteTwins`, `referenceMap`, `findTwinId`                                                                                                               |
+| `sanity-plugin-markets/policy`   | `writePolicy`, `generatePolicy`, `policyModule`                                                                                                                                                              |
+| `sanity-plugin-markets/migrate`  | `migrateFromDocumentInternationalization`, `findPairs`, `alignKeys`                                                                                                                                          |
 
 Only public Sanity APIs are used, plus `document.unstable_languageFilter` for the header picker
 (the slot document-internationalization uses). The plugin doesn't touch
@@ -429,15 +478,16 @@ i18n: {
   _type: 'i18n'
   // The source document. Weak, so deleting it isn't blocked; the Function deletes the twins.
   source: {_type: 'reference', _ref: string, _weak: true}
-  // One entry per text field the sync wrote.
+  // One entry per text or adapt field the sync wrote.
   fields: Array<{
     _key: string
     _type: 'i18nField'
     path: string // 'title', 'sections[_key=="a1"].heading'
+    role?: 'adapt' // an adapt field; absent for text
     mode: 'fallback' | 'auto' // the source itself, or a machine translation of it
     sourceHash: string // hash of the source value this field was written from
-    valueHash: string // hash of the value the sync wrote
-    outdated: boolean // the source changed after a person translated the field
+    valueHash: string // hash of the value the sync wrote (of its shape, for adapt)
+    outdated: boolean // the source changed after a person translated (or a market overrode) it
     sourceText?: string
   }>
 }
@@ -445,7 +495,10 @@ i18n: {
 
 A field's state is derived from its value, never stored as a flag to forget: if the value still
 hashes to `valueHash`, it follows the source (or is machine translated); otherwise a person
-translated it, and `outdated` means the source has changed since. Array items keep the source's
+translated it, and `outdated` means the source has changed since. An adapt field hashes its
+shape (`shapeOf`): everything but the text and local values inside, so item keys, types and order
+and every shared value count, and translated text doesn't. A shape that no longer matches is an
+override. Array items keep the source's
 `_key`s, which is how a translated heading follows its section through reorders.
 
 ## Limits
@@ -459,6 +512,12 @@ translated it, and `outdated` means the source has changed since. Array items ke
   version, and billed as AI credits. Another service plugs in as a `Translator`.
 - List rows show amber (to review) only; telling translated from untranslated would mean reading
   every field in the list preview.
+- `adapt` is per field, not per item: an overridden array is the market's whole, so a later
+  section added in the source doesn't reach it (it is flagged; reset to take it). Items can't be
+  pinned to the source one by one.
+- Reset to source writes the twin's draft; the published twin follows once the draft is
+  published.
+- Every editor of a twin can override its `adapt` fields; there is no per-field permission.
 - `document.unstable_languageFilter` is a beta Studio API. It has been stable since Studio v3.
 
 ## License

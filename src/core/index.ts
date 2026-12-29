@@ -31,6 +31,7 @@ export {
 } from './paths'
 export {
   fieldRole,
+  isAdaptNode,
   nodeAt,
   resolveNode,
   type FieldRoleInTwin,
@@ -40,8 +41,10 @@ export {
 } from './policy'
 export {GROUP_ID, inLanguage, sameGroup, twinQuery, TWINS_QUERY} from './queries'
 export {
+  adaptEntryFor,
   collectRefs,
   entryFor,
+  entryState,
   fieldState,
   getAt,
   hash,
@@ -49,6 +52,8 @@ export {
   machineEntryFor,
   pathToString,
   plainText,
+  shapeHash,
+  shapeOf,
   stableStringify,
   stringToPath,
   syncTwin,
