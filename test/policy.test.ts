@@ -160,6 +160,24 @@ describe('generatePolicy', () => {
     expect(policy.types.note).toBeUndefined()
   })
 
+  test('adapt wraps a field’s own node, so text inside keeps its role', () => {
+    const adapted = generatePolicy(schema, {
+      ...config,
+      fieldRoles: {
+        ...config.fieldRoles,
+        'page.sections': 'adapt',
+        'page.theme': 'adapt',
+        'hero': 'adapt',
+      },
+    })
+    const fields = (adapted.documents.page as {o: Record<string, unknown>}).o
+    expect(fields.sections).toEqual({adapt: '#sections'})
+    expect(fields.theme).toEqual({adapt: 'shared'})
+    expect(adapted.types.sections).toEqual({a: {hero: {adapt: '#hero'}, spacer: 'shared'}})
+    expect(adapted.types.hero).toEqual({o: {heading: 'text', hidden: 'shared', link: '#link'}})
+    expect(Object.keys(adapted.types).sort()).toEqual(['hero', 'link', 'sections'])
+  })
+
   test('only synced types and the named types they reach are kept', () => {
     expect(Object.keys(policy.documents).sort()).toEqual(['page', 'settings'])
     expect(Object.keys(policy.types).sort()).toEqual(['hero', 'link', 'sections'])

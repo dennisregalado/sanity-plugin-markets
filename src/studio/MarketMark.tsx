@@ -6,7 +6,7 @@ import {Tooltip} from '@sanity/ui/tooltip'
 /**
  * The marks Markets puts on a twin's form, after Shopify's market overrides: nothing on a field that
  * follows the source language, a diamond beside the label of one that doesn't. Green when it is
- * translated, amber when the source changed since. The same diamond rolls up to the fields and
+ * translated (or, for an adapt field, overridden), amber when the source changed since. The same diamond rolls up to the fields and
  * array items that contain them. A field's own diamond opens its actions.
  */
 import {
@@ -23,12 +23,16 @@ import {useClient} from 'sanity'
 
 import {API_VERSION} from './api'
 
-/** `machine`: a machine translation that still follows the source; an outline, in grey. */
-export type MarkState = 'machine' | 'translated' | 'changed'
+/**
+ * `machine`: a machine translation that still follows the source; an outline, in grey.
+ * `overridden`: an adapt field the market made its own; green, as a translation.
+ */
+export type MarkState = 'machine' | 'translated' | 'overridden' | 'changed'
 
 const COLOR: Record<MarkState, string> = {
   machine: 'var(--card-muted-fg-color)',
   translated: 'var(--card-badge-positive-icon-color)',
+  overridden: 'var(--card-badge-positive-icon-color)',
   changed: 'var(--card-badge-caution-icon-color)',
 }
 
@@ -145,6 +149,7 @@ export function FieldMark({
   sourceTitle,
   languageTitle,
   loadSource,
+  note,
   resetLabel,
   onReset,
   onKeep,
@@ -154,6 +159,8 @@ export function FieldMark({
   languageTitle: string
   /** The source language's current text for this field. */
   loadSource: () => Promise<string | undefined>
+  /** Shown instead of the source text, which isn't loaded: for adapt fields, which aren't text. */
+  note?: string
   /** What resetting the field to follow the source does, e.g. "Use English". */
   resetLabel: string
   onReset: () => Promise<void>
@@ -168,7 +175,7 @@ export function FieldMark({
   useClickOutsideEvent(open && (() => setOpen(false)), () => [button, popover])
 
   useEffect(() => {
-    if (!open) return undefined
+    if (!open || note !== undefined) return undefined
     let cancelled = false
     loadSource().then(
       (text) => !cancelled && setSource(text ?? ''),
@@ -177,7 +184,7 @@ export function FieldMark({
     return () => {
       cancelled = true
     }
-  }, [open, loadSource])
+  }, [open, loadSource, note])
 
   const run = useCallback(
     (action: () => Promise<void>) => async () => {
@@ -197,7 +204,9 @@ export function FieldMark({
       ? `${sourceTitle} changed`
       : state === 'machine'
         ? 'Machine translated'
-        : 'Translated'
+        : state === 'overridden'
+          ? `Overridden for ${languageTitle}`
+          : 'Translated'
 
   return (
     <Popover
@@ -212,20 +221,26 @@ export function FieldMark({
           <Text size={1} weight="semibold">
             {title}
           </Text>
-          <Stack gap={2}>
+          {note !== undefined ? (
             <Text size={1} muted>
-              {state === 'changed' ? `New ${sourceTitle}` : sourceTitle}
+              {note}
             </Text>
-            <Text size={1} muted={!source}>
-              {source === undefined
-                ? '…'
-                : source === null
-                  ? `Couldn't load the ${sourceTitle} text.`
-                  : source
-                    ? `“${source}”`
-                    : '(empty)'}
-            </Text>
-          </Stack>
+          ) : (
+            <Stack gap={2}>
+              <Text size={1} muted>
+                {state === 'changed' ? `New ${sourceTitle}` : sourceTitle}
+              </Text>
+              <Text size={1} muted={!source}>
+                {source === undefined
+                  ? '…'
+                  : source === null
+                    ? `Couldn't load the ${sourceTitle} text.`
+                    : source
+                      ? `“${source}”`
+                      : '(empty)'}
+              </Text>
+            </Stack>
+          )}
           {state === 'machine' ? (
             <Text size={1} muted>
               Updates when {sourceTitle} changes. Edit it to make it yours.

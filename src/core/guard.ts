@@ -2,11 +2,12 @@
  * The structure lock for twins, at the data level. The Studio hides the add, remove and reorder
  * controls of default array inputs through their schema options, but a custom array input (a
  * sortable tree, a grid) may ignore those options. So every change a twin's array or shared input
- * makes is checked here first: it may touch text and local fields, and nothing else.
+ * makes is checked here first: it may touch text, local and adapt fields, and nothing else.
  */
 
 import {
   fieldRole,
+  isAdaptNode,
   nodeAt,
   resolveNode,
   type FormPathSegment,
@@ -24,11 +25,11 @@ export type GuardPatch = {
 
 /**
  * Everything in `value` that a twin may not change: its shared values, and the keys, types and
- * order of its array items. Text and local values are left out.
+ * order of its array items. Text, local and adapt values are left out.
  */
 export function structureOf(policy: Policy, node: PolicyNode, value: unknown): unknown {
   const resolved = resolveNode(policy, node)
-  if (resolved === 'text' || resolved === 'local') return null
+  if (resolved === 'text' || resolved === 'local' || isAdaptNode(resolved)) return null
   if (typeof resolved === 'string' || value === null || typeof value !== 'object') return value
   if ('o' in resolved) {
     if (Array.isArray(value)) return value
@@ -54,7 +55,8 @@ export function structureOf(policy: Policy, node: PolicyNode, value: unknown): u
 
 /**
  * Whether a twin may apply `patch`, emitted by the input at `basePath`. `document` is the twin as
- * it is now. A patch inside a text or local field always may; `setIfMissing` may (it only fills
+ * it is now. A patch inside a text, local or adapt field always may (in an adapt field, adding,
+ * removing and reordering items is the market's override); `setIfMissing` may (it only fills
  * in); a `set` may when it changes no shared value and no array structure; anything else that
  * would add, remove, move or change shared content may not.
  */
@@ -67,7 +69,7 @@ export function isPatchAllowed(
 ): boolean {
   const path = [...basePath, ...patch.path]
   const role = fieldRole(policy, type, document, path)
-  if (role === 'text' || role === 'local') return true
+  if (role === 'text' || role === 'local' || role === 'adapt') return true
   if (patch.type === 'setIfMissing') return true
   if (patch.type !== 'set') return false
 

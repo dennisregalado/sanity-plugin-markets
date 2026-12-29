@@ -21,8 +21,11 @@ export type MarketLanguage = {
   country?: string
 }
 
-/** How a field follows the source language in a twin. */
-export type FieldRole = 'text' | 'shared' | 'local'
+/**
+ * How a field follows the source language in a twin. `adapt`: follows the source (its text
+ * translatable inside) until a market overrides it, then it is the market's own, with a reset.
+ */
+export type FieldRole = 'text' | 'shared' | 'local' | 'adapt'
 
 /** A per-language singleton: one document per language, with a fixed ID. */
 export type MarketSingleton = {
@@ -52,7 +55,8 @@ export type MarketsConfig = {
   /**
    * Roles the schema can't show, by `<type>.<field>` (one field of a type) or `<type>` (every use
    * of a named type). An email or a product code is a plain string, so it would be translated:
-   * `{'settings.email': 'shared', note: 'shared'}`.
+   * `{'settings.email': 'shared', note: 'shared'}`. `adapt` makes a field or array follow the
+   * source until a market overrides it: `{'page.sections': 'adapt'}`.
    */
   fieldRoles?: Record<string, FieldRole>
   /**

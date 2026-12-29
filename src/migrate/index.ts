@@ -3,12 +3,14 @@
  * (or a fork of it) to Markets. Run it once per dataset, from a script with a client that can write
  * (`sanity exec --with-user-token`), after a dataset export. It only reports unless `apply` is set.
  *
- * 1. Each translation listed in a `translation.metadata` document becomes a twin of its source: it
- *    keeps its ID and gets `i18n.source`. Array keys are matched to the source's where the arrays
- *    hold the same item types in the same order, so translated text lands on the right item.
+ * 1. Each translation listed in a `translation.metadata` document (or the metadata type and field
+ *    the options name) becomes a twin of its source: it keeps its ID and gets `i18n.source`. Array
+ *    keys are matched to the source's where the arrays hold the same item types in the same order,
+ *    so translated text lands on the right item.
  * 2. Every published source document is synced, twice (the second pass maps references to twins
- *    the first one made). Text that differs from the source is kept as translated.
- * 3. The `translation.metadata` documents are deleted, unless a sync failed.
+ *    the first one made). Text that differs from the source is kept as translated, and adapt
+ *    fields that differ from it are kept as the market's overrides.
+ * 3. The metadata documents are deleted, unless a sync failed.
  */
 
 import type {SanityClient} from '@sanity/client'
@@ -21,34 +23,61 @@ import {syncAll, type SourceDocument} from '../function/run'
 
 type Doc = SourceDocument & {i18n?: I18nState} & Record<string, unknown>
 
-/** A `translation.metadata` document. */
+/** A metadata entry: one language's document of a group. */
+export type MetadataEntry = {language?: string; _key?: string; value?: {_ref?: string}}
+
+/**
+ * A `translation.metadata` document, as `findPairs` reads it. Other metadata shapes are read into
+ * this one (`metadataType`, `metadataField`).
+ */
 export type TranslationMetadata = {
   _id: string
-  translations?: {language?: string; _key?: string; value?: {_ref?: string}}[]
+  translations?: MetadataEntry[]
 }
 
 export type MigrationPair = {source: string; twin: string; language: string}
 
 /**
+ * The language of a metadata entry: `languageKey` if given, else `language`, else `_key`
+ * (`@sanity/document-internationalization` keys its entries by language, and some forks store no
+ * `language`).
+ */
+const entryLanguage = (entry: MetadataEntry, languageKey?: string): string | undefined => {
+  const value = languageKey
+    ? (entry as Record<string, unknown>)[languageKey]
+    : (entry.language ?? entry._key)
+  return typeof value === 'string' && value ? value : undefined
+}
+
+/**
  * The source–twin pairs in the metadata documents, and notes on what is left alone. `exists`
- * says whether a document (published or draft) exists.
+ * says whether a document (published or draft) exists. `languageKey` is the entry field that holds
+ * the language; by default `language`, else `_key`.
  */
 export function findPairs(
   metas: TranslationMetadata[],
-  options: {sourceLanguage: string; targetLanguages: string[]; exists: (id: string) => boolean},
+  options: {
+    sourceLanguage: string
+    targetLanguages: string[]
+    exists: (id: string) => boolean
+    languageKey?: string
+  },
 ): {pairs: MigrationPair[]; notes: string[]} {
   const pairs: MigrationPair[] = []
   const notes: string[] = []
   for (const meta of metas) {
-    const entries = (meta.translations ?? []).filter((entry) => entry.value?._ref && entry.language)
-    const source = entries.find((entry) => entry.language === options.sourceLanguage)?.value?._ref
+    const entries = (meta.translations ?? []).flatMap((entry) => {
+      const language = entryLanguage(entry, options.languageKey)
+      return entry.value?._ref && language ? [{language, twin: entry.value._ref}] : []
+    })
+    const source = entries.find((entry) => entry.language === options.sourceLanguage)?.twin
     if (!source || !options.exists(source)) {
       notes.push(`${meta._id}: no ${options.sourceLanguage} document; nothing to link`)
       continue
     }
     for (const entry of entries) {
-      const language = entry.language!
-      const twin = entry.value!._ref!
+      const {language} = entry
+      const {twin} = entry
       if (language === options.sourceLanguage) continue
       if (!options.targetLanguages.includes(language)) {
         notes.push(`${twin}: ${language} isn't a configured language; left as is`)
@@ -112,6 +141,12 @@ export function alignKeys(twin: unknown, source: unknown): {value: unknown; chan
 export type MigrateOptions = MarketsConfigWithPolicy & {
   /** Write. Without it, the migration only reports. */
   apply?: boolean
+  /** The metadata document type that groups a document's languages. Defaults to `translation.metadata`. */
+  metadataType?: string
+  /** Its array of `{_key, value}` entries, one per language. Defaults to `translations`. */
+  metadataField?: string
+  /** The entry field that holds the language. Defaults to `language`, else the entry's `_key`. */
+  metadataLanguageKey?: string
   translator?: Translator
   /** Sources synced at once. Defaults to 4. */
   concurrency?: number
@@ -137,8 +172,19 @@ export async function migrateFromDocumentInternationalization(
   const client = rawClient.withConfig({perspective: 'raw', useCdn: false})
   const published = (id: string) => id.replace(/^drafts\./, '')
 
+  const metadataType = options.metadataType ?? 'translation.metadata'
+  const metadataField = options.metadataField ?? 'translations'
   const [metas, docs] = await Promise.all([
-    client.fetch<TranslationMetadata[]>(`*[_type == "translation.metadata"]{_id, translations}`),
+    client
+      .fetch<Record<string, unknown>[]>(`*[_type == $metadataType]`, {metadataType})
+      .then((rows) =>
+        rows.map((row): TranslationMetadata => ({
+          _id: String(row._id),
+          translations: Array.isArray(row[metadataField])
+            ? (row[metadataField] as MetadataEntry[])
+            : [],
+        })),
+      ),
     client.fetch<Doc[]>(`*[_type in $types && !(_id in path("versions.**"))]`, {
       types: config.types,
     }),
@@ -151,6 +197,7 @@ export async function migrateFromDocumentInternationalization(
     sourceLanguage: config.sourceLanguage,
     targetLanguages: config.targetLanguages,
     exists: (id) => versions(id).length > 0,
+    languageKey: options.metadataLanguageKey,
   })
   const linked = new Set(pairs.map((pair) => pair.twin))
   for (const doc of docs) {
@@ -244,6 +291,6 @@ export async function migrateFromDocumentInternationalization(
   const cleanup = client.transaction()
   for (const meta of metas) cleanup.delete(meta._id)
   await cleanup.commit()
-  log(`Deleted ${metas.length} translation.metadata documents.`)
+  log(`Deleted ${metas.length} ${metadataType} documents.`)
   return {pairs, notes, failed}
 }

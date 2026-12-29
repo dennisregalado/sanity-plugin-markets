@@ -5,6 +5,9 @@
  * - `text`: translated per language.
  * - `shared`: follows the source; read-only in a twin.
  * - `local`: each language's own (a URL handle); copied once, never synced.
+ * - `{adapt}`: follows the source like the node inside it until a market changes it (adds, removes
+ *   or reorders items, or changes a shared value), then the twin's value is kept. Text inside it
+ *   keeps its own role while it follows.
  * - `{o}`: an object whose fields have their own roles. `{a}`: an array whose items, by `_type`,
  *   have their own roles; its order and membership follow the source.
  * - `#name`: a named type, in `Policy.types`.
@@ -17,6 +20,7 @@ export type PolicyNode =
   | `#${string}`
   | {o: Record<string, PolicyNode>}
   | {a: Record<string, PolicyNode>}
+  | {adapt: PolicyNode}
 
 export type Policy = {
   /** Document type → its fields. */
@@ -25,8 +29,15 @@ export type Policy = {
   types: Record<string, PolicyNode>
 }
 
-/** What an editor may do with a field of a twin: the policy roles, plus `container`. */
-export type FieldRoleInTwin = 'text' | 'local' | 'shared' | 'container'
+/**
+ * What an editor may do with a field of a twin: the policy roles, plus `container`. `adapt` is the
+ * field an `{adapt}` node marks and everything inside it that isn't text or local: editable.
+ */
+export type FieldRoleInTwin = 'text' | 'local' | 'shared' | 'container' | 'adapt'
+
+/** Whether a resolved node is an `{adapt}` wrapper. */
+export const isAdaptNode = (node: PolicyNode): node is {adapt: PolicyNode} =>
+  typeof node === 'object' && 'adapt' in node
 
 /** A path segment as Sanity's form gives it. */
 export type FormPathSegment = string | number | {_key: string} | [number | '', number | '']
@@ -63,10 +74,44 @@ function valueAt(document: unknown, path: readonly FormPathSegment[]): unknown {
   return value
 }
 
+/** Walks `path` down the policy: the node there (adapt wrappers unwrapped) and whether the walk
+ * passed an `{adapt}` node, the field's own included. */
+function walk(
+  policy: Policy,
+  type: string,
+  document: unknown,
+  path: readonly FormPathSegment[],
+): {node: PolicyNode; adapt: boolean} {
+  let adapt = false
+  const unwrap = (node: PolicyNode): PolicyNode => {
+    let current = resolveNode(policy, node)
+    while (isAdaptNode(current)) {
+      adapt = true
+      current = resolveNode(policy, current.adapt)
+    }
+    return current
+  }
+  let node = unwrap(policy.documents[type] ?? 'shared')
+  for (let index = 0; index < path.length; index++) {
+    if (typeof node === 'string') return {node, adapt}
+    const segment = path[index]
+    if (typeof segment === 'string' && 'o' in node) {
+      node = unwrap(node.o[segment] ?? 'shared')
+    } else if (typeof segment !== 'string' && 'a' in node) {
+      const item = valueAt(document, path.slice(0, index + 1)) as {_type?: string} | undefined
+      node = unwrap(node.a[item?._type ?? ''] ?? 'shared')
+    } else {
+      return {node: 'shared', adapt}
+    }
+  }
+  return {node, adapt}
+}
+
 /**
  * The policy node at `path` of a `type` document, resolved. Array items are found in `document`
  * to read their `_type`. Inside a `text`, `local` or `shared` field, the whole value is that one
- * field, so its role is returned. A path the policy doesn't know is `shared`.
+ * field, so its role is returned. `{adapt}` wrappers are unwrapped to the node inside. A path the
+ * policy doesn't know is `shared`.
  */
 export function nodeAt(
   policy: Policy,
@@ -74,29 +119,21 @@ export function nodeAt(
   document: unknown,
   path: readonly FormPathSegment[],
 ): PolicyNode {
-  let node = resolveNode(policy, policy.documents[type])
-  for (let index = 0; index < path.length; index++) {
-    if (typeof node === 'string') return node
-    const segment = path[index]
-    if (typeof segment === 'string' && 'o' in node) {
-      node = resolveNode(policy, node.o[segment])
-    } else if (typeof segment !== 'string' && 'a' in node) {
-      const item = valueAt(document, path.slice(0, index + 1)) as {_type?: string} | undefined
-      node = resolveNode(policy, node.a[item?._type ?? ''])
-    } else {
-      return 'shared'
-    }
-  }
-  return node
+  return walk(policy, type, document, path).node
 }
 
-/** The role of the field at `path` of a twin: `text`, `local`, `shared` or `container`. */
+/**
+ * The role of the field at `path` of a twin: `text`, `local`, `shared` or `container`; `adapt` for
+ * an adapt field and anything inside it that isn't text or local.
+ */
 export function fieldRole(
   policy: Policy,
   type: string,
   document: unknown,
   path: readonly FormPathSegment[],
 ): FieldRoleInTwin {
-  const node = nodeAt(policy, type, document, path)
+  const {node, adapt} = walk(policy, type, document, path)
+  if (node === 'text' || node === 'local') return node
+  if (adapt) return 'adapt'
   return typeof node === 'string' ? (node as FieldRoleInTwin) : 'container'
 }

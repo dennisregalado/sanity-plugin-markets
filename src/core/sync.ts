@@ -14,22 +14,29 @@
  *   that want one (`wanted`), the caller translates them, and a second call writes them
  *   (`options.machine`).
  * - `local` fields (the language, a slug) are each language's own: copied once, never synced.
+ * - `adapt` fields follow the source, as their contents would, until a market changes them, as
+ *   Shopify's market overrides do. Their entry hashes the value's shape (`shapeOf`: everything
+ *   but text and local values), so adding, removing or reordering items, or changing a shared value
+ *   inside, is an override; translating text inside is not. An overridden value is kept, and
+ *   flagged `outdated` when the source changes after that.
  */
 
-import {resolveNode, type Policy, type PolicyNode} from './policy'
+import {isAdaptNode, nodeAt, resolveNode, type Policy, type PolicyNode} from './policy'
 
-/** One translatable field of a twin, as the sync last wrote it. */
+/** One translatable or adaptable field of a twin, as the sync last wrote it. */
 export type FieldEntry = {
   _key: string
   _type: 'i18nField'
   /** `title`, `sections[_key=="a1"].heading`: Sanity's `pathToString` format. */
   path: string
+  /** `adapt` for an adapt field; absent for text. */
+  role?: 'adapt'
   mode: 'fallback' | 'auto'
   /** Hash of the source value this field was written from. */
   sourceHash: string
-  /** Hash of the value the sync wrote. */
+  /** Hash of the value the sync wrote; of its shape (`shapeOf`) for an adapt field. */
   valueHash: string
-  /** The source changed after an editor translated this field. */
+  /** The source changed after an editor translated (or a market overrode) this field. */
   outdated: boolean
   /** Plain text of the source value, for the "source changed" line. */
   sourceText?: string
@@ -162,10 +169,12 @@ const keyFor = (path: string) => `f${hash(path)}`
 /**
  * What an editor sees for a translatable field in a twin: following the source (`follows`), or a
  * machine translation of it (`machine`); edited (`translated`); edited, and the source changed
- * since (`changed`). Derived from the value, so there is no flag to forget.
+ * since (`changed`). An adapt field is `follows`, `overridden` or `changed`. Derived from the
+ * value, so there is no flag to forget.
  */
-export type FieldState = 'follows' | 'machine' | 'translated' | 'changed'
+export type FieldState = 'follows' | 'machine' | 'translated' | 'overridden' | 'changed'
 
+/** The state of a text entry. Adapt entries need the policy: use `entryState`. */
 export function fieldState(entry: FieldEntry, value: unknown): FieldState {
   if (value === undefined || hash(value) === entry.valueHash) {
     return entry.mode === 'auto' ? 'machine' : 'follows'
@@ -185,6 +194,20 @@ export function entryFor(path: string, source: unknown): FieldEntry {
     valueHash: sourceHash,
     outdated: false,
     sourceText: plainText(source),
+  }
+}
+
+/** An entry for an adapt field written from `source`; `valueHash` is the written value's shape. */
+export function adaptEntryFor(path: string, source: unknown, valueHash: string): FieldEntry {
+  return {
+    _key: keyFor(path),
+    _type: 'i18nField',
+    path,
+    role: 'adapt',
+    mode: 'fallback',
+    sourceHash: hash(source),
+    valueHash,
+    outdated: false,
   }
 }
 
@@ -243,6 +266,58 @@ export const SYSTEM_FIELDS: ReadonlySet<string> = new Set([
   '_originalId',
 ])
 
+/**
+ * What makes an adapt field's value the market's own: everything but its text and local values.
+ * Those are left out, not nulled, so translating, clearing or filling in text inside never counts
+ * as an override; item keys, types and order and every shared value do.
+ */
+export function shapeOf(policy: Policy, node: PolicyNode, value: unknown): unknown {
+  const resolved = resolveNode(policy, node)
+  if (isAdaptNode(resolved)) return shapeOf(policy, resolved.adapt, value)
+  if (typeof resolved === 'string' || !value || typeof value !== 'object') return value
+  if ('o' in resolved) {
+    if (Array.isArray(value)) return value
+    const out: Record<string, unknown> = {}
+    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
+      if (SYSTEM_FIELDS.has(key)) continue
+      if (key.startsWith('_')) {
+        out[key] = child
+        continue
+      }
+      const childNode = resolveNode(policy, resolved.o[key] ?? 'shared')
+      if (childNode !== 'text' && childNode !== 'local')
+        out[key] = shapeOf(policy, childNode, child)
+    }
+    return out
+  }
+  if (!Array.isArray(value)) return value
+  return value.map((item) =>
+    isObject(item) ? shapeOf(policy, resolved.a[String(item._type)] ?? 'shared', item) : item,
+  )
+}
+
+/** Hash of `shapeOf`: an adapt entry's `valueHash`. */
+export const shapeHash = (policy: Policy, node: PolicyNode, value: unknown) =>
+  hash(shapeOf(policy, node, value))
+
+/**
+ * The state of any entry of `document` (a twin), text or adapt. An adapt field follows while its
+ * shape still hashes to `valueHash`; otherwise it is `overridden`, or `changed` once the source
+ * changed since.
+ */
+export function entryState(
+  policy: Policy,
+  type: string,
+  document: unknown,
+  entry: FieldEntry,
+): FieldState {
+  const value = getAt(document, entry.path)
+  if (entry.role !== 'adapt') return fieldState(entry, value)
+  const node = nodeAt(policy, type, document, stringToPath(entry.path))
+  if (shapeHash(policy, node, value) === entry.valueHash) return 'follows'
+  return entry.outdated ? 'changed' : 'overridden'
+}
+
 class Walker {
   readonly next = new Map<string, FieldEntry>()
   readonly wanted = new Map<string, unknown>()
@@ -267,6 +342,7 @@ class Walker {
 
   node(node: PolicyNode, source: unknown, twin: unknown, path: PathSegment[]): unknown {
     const resolved = resolveNode(this.policy, node)
+    if (isAdaptNode(resolved)) return this.adapt(resolved.adapt, source, twin, path)
     if (resolved === 'local') return twin !== undefined ? twin : structuredClone(source)
     if (resolved === 'text') return this.text(source, twin, path)
     if (typeof resolved === 'object' && 'o' in resolved)
@@ -304,18 +380,51 @@ class Walker {
       const result = this.node(fields[key] ?? 'shared', value, twinObject?.[key], [...path, key])
       if (result !== undefined) out[key] = result
     }
-    // A twin's own fields stay, even where the source has none.
+    // A twin's own fields stay, even where the source has none: local ones, and adapt ones the
+    // market set.
     for (const [key, node] of Object.entries(fields)) {
-      if (skip.has(key)) continue
-      if (
-        resolveNode(this.policy, node) === 'local' &&
-        !(key in source) &&
-        twinObject?.[key] !== undefined
-      ) {
-        out[key] = twinObject[key]
+      if (skip.has(key) || key in source || twinObject?.[key] === undefined) continue
+      const resolved = resolveNode(this.policy, node)
+      if (resolved === 'local') out[key] = twinObject[key]
+      else if (isAdaptNode(resolved)) {
+        const result = this.adapt(resolved.adapt, undefined, twinObject[key], [...path, key])
+        if (result !== undefined) out[key] = result
       }
     }
     return out
+  }
+
+  /**
+   * An adapt field: walked as `inner` while the twin's shape is the one the sync last wrote (or,
+   * with no entry yet, the source's), else kept as the market's own. Nested text entries of an
+   * overridden value are dropped: the whole value is the market's.
+   */
+  adapt(inner: PolicyNode, source: unknown, twin: unknown, segments: PathSegment[]): unknown {
+    if (source === undefined && twin === undefined) return undefined
+    const path = pathToString(segments)
+    const previous = this.previous.get(path)
+    const entry = previous?.role === 'adapt' ? previous : undefined
+    const twinShape = shapeHash(this.policy, inner, twin)
+    const fromSource = () => shapeHash(this.policy, inner, this.shared(source))
+    // No entry: a twin from before the field was adapt, or a migrated one. Unset follows.
+    const follows = entry
+      ? twinShape === entry.valueHash
+      : twin === undefined || twinShape === fromSource()
+
+    if (follows) {
+      const value = this.node(inner, source, twin, segments)
+      if (value !== undefined) {
+        this.next.set(path, adaptEntryFor(path, source, shapeHash(this.policy, inner, value)))
+      }
+      return value
+    }
+    this.next.set(
+      path,
+      entry
+        ? {...entry, outdated: entry.outdated || entry.sourceHash !== hash(source)}
+        : adaptEntryFor(path, source, fromSource()),
+    )
+    return twin
   }
 
   array(members: Record<string, PolicyNode>, source: unknown, twin: unknown, path: PathSegment[]) {
