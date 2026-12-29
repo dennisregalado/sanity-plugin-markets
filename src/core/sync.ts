@@ -218,6 +218,13 @@ export function machineEntryFor(path: string, source: unknown, value: unknown): 
 
 // --- References ----------------------------------------------------------------------------------
 
+/** No text at all: unset, null, an empty string or an empty array. */
+const isEmptyText = (value: unknown) =>
+  value === undefined ||
+  value === null ||
+  value === '' ||
+  (Array.isArray(value) && value.length === 0)
+
 const isObject = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value)
 
@@ -380,13 +387,16 @@ class Walker {
       const result = this.node(fields[key] ?? 'shared', value, twinObject?.[key], [...path, key])
       if (result !== undefined) out[key] = result
     }
-    // A twin's own fields stay, even where the source has none: local ones, and adapt ones the
-    // market set.
+    // A twin's own fields stay, even where the source has none: local ones, text it has of its own,
+    // and adapt ones the market set.
     for (const [key, node] of Object.entries(fields)) {
       if (skip.has(key) || key in source || twinObject?.[key] === undefined) continue
       const resolved = resolveNode(this.policy, node)
       if (resolved === 'local') out[key] = twinObject[key]
-      else if (isAdaptNode(resolved)) {
+      else if (resolved === 'text') {
+        const result = this.text(undefined, twinObject[key], [...path, key])
+        if (result !== undefined) out[key] = result
+      } else if (isAdaptNode(resolved)) {
         const result = this.adapt(resolved.adapt, undefined, twinObject[key], [...path, key])
         if (result !== undefined) out[key] = result
       }
@@ -445,10 +455,22 @@ class Walker {
   }
 
   text(source: unknown, twin: unknown, segments: PathSegment[]): unknown {
-    if (source === undefined) return undefined
     const path = pathToString(segments)
     const sourceHash = hash(source)
     const entry = this.previous.get(path)
+    if (source === undefined) {
+      // The source has no value. Text that follows it goes with it. Text the twin has of its own
+      // stays: translated before it was synced (a migrated twin) or after, flagged once the source
+      // has a value again.
+      if (isEmptyText(twin) || (entry && hash(twin) === entry.valueHash)) return undefined
+      this.next.set(
+        path,
+        entry
+          ? {...entry, outdated: entry.outdated || entry.sourceHash !== sourceHash}
+          : entryFor(path, source),
+      )
+      return twin
+    }
     const untouched = twin === undefined || hash(twin) === (entry ? entry.valueHash : sourceHash)
 
     if (untouched) {
