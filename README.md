@@ -145,7 +145,7 @@ the twin, published and draft:
   language's twin once that one is published;
 - text nobody translated follows the source, or a machine translation of it, and is refreshed
   when the source changes;
-- text a person translated is kept, and flagged when its source changes;
+- text a person translated is kept, and flagged when its source changes, or is cleared;
 - `adapt` fields follow the source until a market changes them, then are kept, and flagged when
   the source changes;
 - local fields (the language, slugs) are each language's own;
@@ -412,7 +412,8 @@ sanity exec scripts/migrate.ts --with-user-token -- --apply # write
    ID and gets `i18n.source`. Array keys are matched to the source's where the arrays hold the same
    item types in the same order, so translated text lands on the right item.
 2. Every published source document is synced, twice: the second pass maps references to twins the
-   first one made. Text that differs from the source is kept, as translated; `adapt` fields that
+   first one made. Text that differs from the source is kept, as translated, also where the source
+   has none (it is flagged once the source gets one); `adapt` fields that
    differ from it are kept, as the market's overrides. Missing twins are made.
 3. The metadata documents are deleted, unless a sync failed; a rerun finishes.
 

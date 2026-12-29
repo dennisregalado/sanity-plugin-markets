@@ -1,5 +1,11 @@
 # sanity-plugin-markets
 
+## 6.3.1
+
+### Patch Changes
+
+- A twin keeps text the source has no value for. On the first sync of a twin (after `migrateFromDocumentInternationalization`, or any twin with no `i18n.fields` entry for the field), text the twin had where the source's field was unset was dropped, for example a market's own `seo.title` when the source's search listing had none. It is now kept and recorded as translated, against the empty source, so it is flagged once the source gets a value. This holds at every depth, text inside objects and array items included. Steady state is unchanged: text that still follows the source is cleared when the source clears it, and translated text whose source is cleared stays, flagged.
+
 ## 6.3.0
 
 ### Minor Changes
